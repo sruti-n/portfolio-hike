@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sruti Nallakukkala - The Hike</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="hike.css">
+</head>
+<body>
+<canvas id="world" aria-hidden="true"></canvas>
+
+<header id="bar">
+  <span id="bar-name">Sruti Nallakukkala</span>
+  <nav>
+    <button id="sound" aria-pressed="false">Sound off</button>
+    <a href="index.html">2D map</a>
+    <a href="resume.pdf" target="_blank">Resume</a>
+  </nav>
+</header>
+
+<main id="trailhead">
+  <h1>Sruti Nallakukkala</h1>
+  <p>A humanistic engineer, understanding how methods of creation impact functionality and human perception.</p>
+  <div class="ways">
+    <button id="start" disabled>Getting the trail ready</button>
+    <a href="resume.pdf" target="_blank">Resume</a>
+    <a href="index.html">2D map</a>
+  </div>
+</main>
+
+<div id="hint" hidden>Scroll to walk. Drag to look around.</div>
+<section id="camp" aria-live="polite" hidden>
+  <h2></h2><p></p>
+  <div><button id="camp-open"></button><button id="camp-alt" hidden></button></div>
+</section>
+<button id="skip" hidden>Land now</button>
+<div id="stars"></div>
+
+<nav id="profile" aria-label="Trail stops" hidden>
+  <svg preserveAspectRatio="none" aria-hidden="true"><path id="ridge"/><path id="walked"/></svg>
+  <i id="you"></i>
+</nav>
+
+<div id="overlay" class="overlay">
+  <div class="overlay-header">
+    <button class="overlay-back" id="overlay-back">Back to the trail</button>
+    <span class="overlay-section-title" id="overlay-title"></span>
+  </div>
+  <div class="overlay-content" id="overlay-content"></div>
+</div>
+<div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-label="Photo viewer">
+  <button class="lightbox-close" id="lightbox-close" aria-label="Close">✕</button>
+  <button class="lightbox-nav lightbox-prev" id="lightbox-prev" aria-label="Previous photo">&#8592;</button>
+  <img id="lightbox-img" src="" alt="">
+  <p class="lightbox-caption" id="lightbox-caption"></p>
+  <button class="lightbox-nav lightbox-next" id="lightbox-next" aria-label="Next photo">&#8594;</button>
+</div>
+
+<script src="content.js"></script>
+<script src="overlay.js"></script>
+<script src="lib/three.js"></script>
+<script src="hike-sound.js"></script>
+<script src="hike.js"></script>
+</body>
+</html>

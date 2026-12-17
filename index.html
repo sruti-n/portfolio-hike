@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang = "en">
+    <head>
+        <meta charset = "UTF-8" />
+        <meta name = "viewport" content = "width=device-width, initial-scale=1.0" />
+        <title>Sruti Nallakukkala - Portfolio</title>
+        <link rel = "preconnect" href = "https://fonts.googleapis.com" />
+        <link rel = "preconnect" href = "https://fonts.gstatic.com" crossorigin />
+        <link rel = "stylesheet" href = "https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,500;0,600;1,400&display=swap" />
+        <script src = "https://cdn.jsdelivr.net/npm/d3@7"></script>
+        <link rel= "stylesheet" href="style.css" />
+    </head>
+    <body>
+
+        <header>
+            <div class = "header-left">
+                <h1>Sruti Nallakukkala</h1>
+                <p class="tagline"> A humanistic engineer, understanding how methods of creation impact functionality and human perception.</p>
+            </div>
+            <div class = "header-right">
+                <a href = "hike.html" class = "resume-btn">Take the hike</a>
+                <a href = "resume.pdf" target = "_blank" class = "resume-btn">Resume</a>
+            </div>
+        </header>
+        <main>
+            <div id = "graph"></div>
+            <div id = "mobile-nav">
+                <button class = "mobile-nav-btn" onclick = "openOverlay('research')">Research</button>
+                <button class = "mobile-nav-btn" onclick = "openOverlay('engineering')">Engineering</button>
+                <button class = "mobile-nav-btn" onclick = "openOverlay('craft')">Craft</button>
+                <button class = "mobile-nav-btn" onclick = "openOverlay('writing')">Writing</button>
+                <button class = "mobile-nav-btn" onclick = "openOverlay('photography')">Photography</button>
+                <button class = "mobile-nav-btn" onclick = "openOverlay('kuchipudi')">Kuchipudi</button>
+                <button class = "mobile-nav-btn" onclick = "openOverlay('center')">About Me</button>
+            </div>
+            <footer class = "site-credit">Designed by Sruti Nallakukkala, 2026</footer>
+        </main>
+
+        <div id = "overlay" class = "overlay">
+            <div class = "overlay-header">
+                <button class = "overlay-back" id = "overlay-back">&larr; Back</button>
+                <span class = "overlay-section-title" id = "overlay-title"></span>
+            </div>
+            <div class = "overlay-content" id = "overlay-content"></div>
+        </div>
+        <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-label="Photo viewer">
+            <button class="lightbox-close" id="lightbox-close" aria-label="Close">✕</button>
+            <button class="lightbox-nav lightbox-prev" id="lightbox-prev" aria-label="Previous photo">&#8592;</button>
+            <img id="lightbox-img" src="" alt="">
+            <p class="lightbox-caption" id="lightbox-caption"></p>
+            <button class="lightbox-nav lightbox-next" id="lightbox-next" aria-label="Next photo">&#8594;</button>
+        </div>
+        <script src = "content.js"></script>
+        <script src = "overlay.js"></script>
+        <script src = "script.js"></script>
+    </body>
+</html>
