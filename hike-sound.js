@@ -48,6 +48,21 @@ const HikeSound = (() => {
         const t = ctx.currentTime;
         for (let i = 0; i < 2; i++) tone(820 + i * 260, t + i * 0.17, 0.14, 0.016, 1.15, "sawtooth");
     }
+    function splash(level, freq, length) {
+        const s = ctx.createBufferSource(), n = ctx.sampleRate * length | 0, buf = ctx.createBuffer(1, n, ctx.sampleRate), c = buf.getChannelData(0), f = ctx.createBiquadFilter(), g = ctx.createGain();
+        for (let i = 0; i < n; i++) c[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.4) * Math.min(1, i / (n * 0.08));
+        s.buffer = buf; f.type = "bandpass"; f.frequency.value = freq; f.Q.value = 0.7; g.gain.value = level; s.connect(f).connect(g).connect(master); s.start();
+    }
+    // One-off sounds: animals, and the paddle going in
+    const CUES = {
+        paddle: () => splash(0.16, 650, 0.45),
+        splash: () => splash(0.3, 1100, 0.6),
+        heron: () => { const t = ctx.currentTime; for (let i = 0; i < 2; i++) wobble(tone(210, t + i * 0.45, 0.34, 0.05, 0.7, "sawtooth").gain, 48, 0.03); },
+        marmot: () => tone(3050, ctx.currentTime, 0.75, 0.04, 0.93),
+        eagle: () => { const t = ctx.currentTime; [3000, 2850, 3250, 3050, 2800, 2600].forEach((f, i) => tone(f, t + i * 0.16, 0.13, 0.025, 0.8)); },
+        owl: () => { const t = ctx.currentTime; [0, 0.28, 0.62, 0.86, 1.7, 1.98, 2.32, 2.6].forEach((d, i) => tone(i === 7 ? 400 : 350, t + d, i === 7 ? 0.7 : 0.2, 0.075, i === 7 ? 0.72 : 0.94)); },
+        loon: () => { const t = ctx.currentTime; tone(610, t, 0.7, 0.05, 1.45); tone(885, t + 0.6, 1.5, 0.06, 1.03); tone(905, t + 2.0, 0.8, 0.045, 0.68); },
+    };
     function build() {
         ctx = new (window.AudioContext || window.webkitAudioContext)();
         master = ctx.createGain(); master.gain.value = 0; master.connect(ctx.destination);
@@ -84,6 +99,7 @@ const HikeSound = (() => {
             if (ctx) { ctx.resume(); master.gain.setTargetAtTime(on ? 0.8 : 0, ctx.currentTime, 0.4); apply(); }
             return on;
         },
+        cue(name) { if (on && ctx && CUES[name]) CUES[name](); },
         update(s) { Object.assign(state, s); if (on) apply(); },
     };
 })();

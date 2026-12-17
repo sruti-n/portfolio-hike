@@ -25,6 +25,8 @@ A node-graph portfolio built with HTML, CSS and D3.js.
 ├── script.js           The 2D node graph
 ├── style.css           Styles for the graph, overlays, gallery and lightbox
 ├── hike.js             The 3D world: land, forest, campsites, time of day, helicopter
+├── hike-river.js       The canoe and kayak, and how they handle
+├── hike-wildlife.js    The animals and the field journal
 ├── hike-sound.js       Nature soundscape, generated in the browser
 ├── hike.css            Hike lettering, boards and trail menu
 ├── lib/three.js        Three.js r170, bundled so the page opens without a server
@@ -92,6 +94,10 @@ All content lives in the `panelContent` object in `content.js`. Both the 2D map 
 Scroll, use the arrow keys or tap a name on the trail menu to walk. Drag to look around. Add a section id to link straight to a stop, for example `hike.html#engineering`.
 
 The route is at the top of `hike.js`. Each entry in `STOPS` sets where a campsite sits, which side of the trail it's on, the time of day and the tent colour. `PROPS` holds the objects at each camp. The wildflowers are drawn in the section marked `wildflowers`, and `FOREST`, `RIVER` and `MEADOW` set which kinds grow where. `LAKE` sets the position and size of the lake at the end.
+
+**Boats:** at the River stop, visitors can take a canoe or a kayak. Scroll or hold Paddle to move, and steer with the arrow keys. `BOATS` in `hike-river.js` sets each boat's speed and turning.
+
+**Wildlife:** `SPECIES` in `hike-wildlife.js` lists each animal with its place on the trail, its fact and how close you must be to spot it. The models are in `M`, below it.
 
 ## Media guidelines
 

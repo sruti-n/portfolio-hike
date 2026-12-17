@@ -13,6 +13,7 @@
 <header id="bar">
   <span id="bar-name">Sruti Nallakukkala</span>
   <nav>
+    <button id="wild" aria-expanded="false" aria-controls="journal">Wildlife</button>
     <button id="sound" aria-pressed="false">Sound off</button>
     <a href="index.html">2D map</a>
     <a href="resume.pdf" target="_blank">Resume</a>
@@ -35,6 +36,15 @@
   <div><button id="camp-open"></button><button id="camp-alt" hidden></button></div>
 </section>
 <button id="skip" hidden>Land now</button>
+<div id="paddles" role="group" aria-label="Boat controls" hidden>
+  <button data-key="left">Left</button><button data-key="go">Paddle</button><button data-key="right">Right</button>
+</div>
+<div id="toast" role="status" hidden></div>
+<section id="journal" aria-label="Field journal" hidden>
+  <header><h2>Field journal</h2><button id="journal-close">Close</button></header>
+  <p id="journal-sum"></p>
+  <ul id="journal-list"></ul>
+</section>
 <div id="stars"></div>
 
 <nav id="profile" aria-label="Trail stops" hidden>
@@ -61,6 +71,8 @@
 <script src="overlay.js"></script>
 <script src="lib/three.js"></script>
 <script src="hike-sound.js"></script>
+<script src="hike-river.js"></script>
+<script src="hike-wildlife.js"></script>
 <script src="hike.js"></script>
 </body>
 </html>
