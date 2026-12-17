@@ -1,5 +1,5 @@
 // Bump this whenever an image is replaced under the same filename, so browsers fetch the new copy
-const MEDIA_VERSION = "2";
+const MEDIA_VERSION = "3";
 
 // Each item supports:
 //   description: string, or an array of paragraph strings and {list: [...], ordered: true} lists
