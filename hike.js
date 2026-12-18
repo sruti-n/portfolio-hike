@@ -745,8 +745,17 @@ addEventListener("blur", () => { for (const k in river.keys) river.keys[k] = 0; 
 document.querySelectorAll("#paddles button").forEach(b => { const k = b.dataset.key, set = v => e => { river.keys[k] = v; if (v) $("hint").hidden = true; }; b.addEventListener("pointerdown", set(1)); for (const n of ["pointerup", "pointercancel", "pointerleave"]) b.addEventListener(n, set(0)); b.addEventListener("keydown", e => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); river.keys[k] = 1; } }); b.addEventListener("keyup", set(0)); b.addEventListener("blur", set(0)); b.addEventListener("contextmenu", e => e.preventDefault()); });
 
 // ---------------------------------------------------------------- field journal
-let toastT = 0;
-function spot(s) { s.seen = true; $("toast").innerHTML = `<b>${s.name}</b>${s.fact}`; $("toast").hidden = false; toastT = 7; tally(); }
+// One animal is labelled at a time: a name tag over the animal itself, and a card with its fact. Both leave when the animal does.
+let toastT = 0, shown = null, lost = 0;
+function spot(s) { shown = s; lost = 0; s.told = true; $("tag").textContent = s.name; $("toast").innerHTML = `<b>${s.name}</b>${s.fact}`; $("toast").hidden = false; toastT = 7; if (!s.seen) { s.seen = true; tally(); } }
+function unspot() { shown = null; toastT = 0; $("toast").hidden = $("tag").hidden = true; }
+function labels(dt) {
+    let next = null;
+    for (const s of HikeWildlife.SPECIES) { s.away = s.view ? 0 : (s.away || 0) + dt; if (s.away > 8) s.told = false; if (s.view && !s.told && (!next || s.far < next.far)) next = s; }   // come back later and it is labelled again
+    if (shown) { lost = shown.view ? 0 : lost + dt; toastT -= dt; if ($("toast").hidden || toastT <= 0 || lost > (shown.under ? 3 : 0.5)) unspot(); }
+    if (next && (!shown || !shown.view || toastT < 4)) spot(next);
+    const on = shown && shown.view; $("tag").hidden = !on; if (on) $("tag").style.transform = `translate(${(shown.at.x + 1) / 2 * innerWidth}px,${(1 - shown.at.y) / 2 * innerHeight}px) translate(-50%,-100%)`;
+}
 function tally() {
     const all = HikeWildlife.SPECIES, n = all.filter(s => s.seen).length; $("wild").textContent = `Wildlife ${n}/${all.length}`; $("wild").setAttribute("aria-label", `Field journal, ${n} of ${all.length} animals spotted`);
     $("journal-list").innerHTML = all.map(s => `<li class="${s.seen ? "seen" : ""}"><b>${s.name}</b>${s.seen ? s.fact : `Not spotted yet. Look ${s.where}.`}</li>`).join(""); $("journal-sum").textContent = n === all.length ? "You found every animal on the trail." : `${n} of ${all.length} spotted`;
@@ -880,8 +889,7 @@ function frame(dt, draw = true) {
     const show = flight || going ? 0 : smooth(0.955, 0.995, P); lineMat.uniforms.on.value = show;
     $("stars").classList.toggle("on", show > 0.9); if (show > 0.9) NODES.forEach(n => { tmp.copy(n.dir).multiplyScalar(2000).add(eye).project(camera); const x = (tmp.x + 1) / 2 * innerWidth, y = (1 - tmp.y) / 2 * innerHeight; n.el.style.transform = tmp.z < 1 ? `translate(${x}px,${y}px) translateY(-50%)` : "translate(-999px,0)"; });
     board(); drawProfile();
-    { camera.updateMatrixWorld(); const s = wild.update(t, dt, eye, camera, !flight && !tour && !game && !body.classList.contains("intro") && !busy()); if (s && toastT < 4.5) spot(s); }
-    if (toastT > 0 && (toastT -= dt) <= 0) $("toast").hidden = true;
+    { camera.updateMatrixWorld(); wild.update(t, dt, eye, camera, !flight && !tour && !game && !body.classList.contains("intro") && !busy()); labels(dt); }
     if (hintT > 0 && (hintT -= dt) <= 0) $("hint").hidden = true;
     if ((soundTick += dt) > 0.4) { soundTick = 0; const rd = onBridgeNow(eye) || river.on ? 0 : Math.abs(eye.z - riverZ(eye.x)); HikeSound.update({day, river: Math.max(smooth(90, 8, rd), 0.35 * smooth(1.9, 1.1, shore(eye.x, eye.z))), heli: flight ? 1 : nearPad() ? 0.06 : 0, fire}); }
     if (draw) { reflect(); renderer.render(scene, camera); }

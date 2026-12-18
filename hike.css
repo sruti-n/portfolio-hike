@@ -101,6 +101,8 @@ body:not(.intro) #trailhead{opacity:0;visibility:hidden}
 
 /* animals: a note when you spot one, and the journal that collects them */
 #toast{position:fixed;z-index:4;left:28px;top:78px;width:min(330px,calc(100vw - 56px));background:var(--cream);color:#33241a;padding:16px 18px 15px;border-radius:3px;font-size:17px;line-height:1.4;box-shadow:0 8px 26px rgba(10,20,15,.35)}
+#tag{position:fixed;z-index:3;left:0;top:0;pointer-events:none;white-space:nowrap;background:var(--cream);color:#33241a;font-size:16px;font-weight:700;line-height:1;padding:7px 10px 8px;border-radius:3px}#tag[hidden]{display:none}
+#tag::after{content:"";position:absolute;left:50%;top:100%;margin-left:-6px;border:6px solid transparent;border-top-color:var(--cream);border-bottom:0}
 #toast b,#journal li b{display:block;font-size:21px;line-height:1.15;margin-bottom:4px}
 #journal{position:fixed;z-index:6;right:28px;top:70px;width:min(430px,calc(100vw - 40px));max-height:calc(100vh - 110px);max-height:calc(100dvh - 110px);overflow-y:auto;background:var(--cream);color:#33241a;padding:24px 26px 14px;border-radius:4px;box-shadow:0 14px 44px rgba(10,20,15,.45)}
 #journal header{display:flex;justify-content:space-between;align-items:baseline;padding:0;border:0}

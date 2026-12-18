@@ -4,7 +4,7 @@
 // off / side: metres from the trail, and which side (1 = right, -1 = left). range: how close you must be to spot it.
 const HikeWildlife = (() => {
 const SPECIES = [
-    {id: "slug",     name: "Banana slug",        where: "near the trailhead",      near: 0.026, off: 1.45, side: 1,  range: 8,  fact: "The second-largest land slug in the world. It turns fallen leaves back into soil."},
+    {id: "slug",     name: "Banana slug",        where: "near the trailhead",      near: 0.026, off: 1.45, side: 1,  range: 11,  fact: "The second-largest land slug in the world. It turns fallen leaves back into soil."},
     {id: "squirrel", name: "Douglas squirrel",   where: "in the old forest",       near: 0.052, off: 2.6,  side: -1, range: 13, fact: "It stores cones for winter in big piles called middens."},
     {id: "jay",      name: "Steller's jay",      where: "between Research and Engineering", near: 0.128, off: 2.9, side: 1, range: 15, fact: "It can imitate the call of a hawk."},
     {id: "deer",     name: "Black-tailed deer",  where: "just before Engineering", near: 0.158, off: 6.2,  side: -1, range: 26, fact: "A fawn's spots help it disappear into patchy forest light."},
@@ -98,7 +98,7 @@ function build(kit) {
             for (const s of [-1, 1]) { put(h, loft([[s * 0.026, 0.035, -0.01, 0.012, 0.008], [s * 0.034, 0.085, -0.012, 0.003, 0.003]], 6, 2), f); put(b, loft([[s * 0.05, 0.22, 0.06, 0.018, 0.018], [s * 0.04, 0.2, 0.12, 0.013, 0.013], [s * 0.012, 0.23, 0.14, 0.01, 0.01]], 6, 3), f); put(b, loft([[s * 0.065, 0.1, -0.02, 0.035, 0.05], [s * 0.07, 0.02, 0.06, 0.018, 0.014]], 7, 3), f); }
             put(b, Ball(0.03, 8), coat("#7a5532"), 0, 0.23, 0.155); const tail = join(b, 0, 0.1, -0.11); put(tail, loft([[0, 0, 0, 0.026, 0.026], [0, 0.05, -0.1, 0.055, 0.05], [0, 0.19, -0.15, 0.072, 0.06], [0, 0.32, -0.12, 0.062, 0.05], [0, 0.38, -0.18, 0.02, 0.02]], 10), coat("#5a3e2c", "#a5673a", {grain: 70}));
             g.scale.setScalar(1.35); let run = 0, to = 0;
-            return {g, tick(t, dt, d, s) { if (d < 5.2) to = 1; if (d > 24) to = 0; run += clamp(to - run, -dt * 0.8, dt * 0.8); const k = smooth(0, 1, run), going = run > 0.01 && run < 0.99; g.position.lerpVectors(s.pos, s.across, k); g.position.y = ground(g.position.x, g.position.z) + (going ? Math.abs(Math.sin(run * 22)) * 0.22 : 0); g.rotation.y = lerp(s.face, Math.atan2(s.across.x - s.pos.x, s.across.z - s.pos.z), smooth(0, 0.12, run)); b.rotation.x = going ? 0.75 : 0; h.rotation.y = going ? 0 : Math.sin(t * 0.9) * 0.6 * (Math.sin(t * 0.37) > 0 ? 1 : 0.1); tail.rotation.x = Math.max(0, Math.sin(t * 3.1)) * 0.22; }};
+            return {g, tick(t, dt, d, s) { if (d < 5.2) to = 1; if (d > 24) to = 0; run += clamp(to - run, -dt * 0.8, dt * 0.8); const k = smooth(0, 1, run), going = run > 0.01 && run < 0.99; s.live = g.position; g.position.lerpVectors(s.pos, s.across, k); g.position.y = ground(g.position.x, g.position.z) + (going ? Math.abs(Math.sin(run * 22)) * 0.22 : 0); g.rotation.y = lerp(s.face, Math.atan2(s.across.x - s.pos.x, s.across.z - s.pos.z), smooth(0, 0.12, run)); b.rotation.x = going ? 0.75 : 0; h.rotation.y = going ? 0 : Math.sin(t * 0.9) * 0.6 * (Math.sin(t * 0.37) > 0 ? 1 : 0.1); tail.rotation.x = Math.max(0, Math.sin(t * 3.1)) * 0.22; }};
         },
         jay() {
             const g = G(), blue = coat("#2d62b0", "#3f78c4", {grain: 40}), dark = coat("#23262f"), post = put(g, kit.Cyl(0.16, 0.22, 1.25, 9), solid("#57442f", {wood: 1, moss: 1}), 0, 0.5, 0), b = join(g, 0, 1.13, 0);
@@ -173,7 +173,7 @@ function build(kit) {
     const foam = mat(`varying vec3 vW;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`, `varying vec3 vW;void main(){gl_FragColor=vec4((uAmb+uSunCol*.5)*vec3(.95,1.,1.),.5);}`, {transparent: true, depthWrite: false, side: THREE.DoubleSide});
 
     const list = SPECIES.map(s => {
-        const a = M[s.id](); a.s = s; s.pos = kit.spots[s.id].pos; s.face = kit.spots[s.id].face; s.across = kit.spots[s.id].across; s.live = s.pos; s.seen = false;
+        const a = M[s.id](); a.s = s; s.pos = kit.spots[s.id].pos; s.face = kit.spots[s.id].face; s.across = kit.spots[s.id].across; s.live = s.pos; s.seen = s.view = false; s.top = clamp(new THREE.Box3().setFromObject(a.g).max.y, 0.2, 3.2) + 0.12; s.at = V();
         a.g.position.copy(s.pos); a.g.rotation.y = s.face; scene.add(a.g); return a;
     });
 
@@ -191,16 +191,16 @@ function build(kit) {
     const p = V(), cued = {};
     return {
         list,
-        // Moves every animal that is close enough to matter, and reports the first new one in view.
+        // Moves every animal that is close enough to matter, and notes which ones are in view (s.view), how far off (s.far) and where on screen (s.at).
         update(t, dt, eye, camera, watching) {
-            let found = null;
             for (const a of list) {
-                const s = a.s, d = p.copy(s.live).setY(eye.y).distanceTo(eye), close = d < (a.always ? 190 : 95); a.g.visible = close; if (!close) continue;
+                const s = a.s, d = p.copy(s.live).setY(eye.y).distanceTo(eye), close = d < (a.always ? 190 : 95); a.g.visible = close; const was = s.view; s.view = false; if (!close) continue;
                 a.tick(t, dt, d, s, eye);
                 if (a.cue && watching && d < a.near && t - (cued[s.id] ?? -60) > 24) { cued[s.id] = t; kit.cue(a.cue); }
-                if (watching && !s.seen && !s.under && !found && a.g.visible && d < s.range) { p.copy(s.live); p.y += s.id === "owl" ? 2.6 : 0.3; p.project(camera); if (p.z < 1 && Math.abs(p.x) < 0.82 && Math.abs(p.y) < 0.9) found = s; }
+                if (!watching || s.under || d > s.range * (was ? 1.2 : 1)) continue;              // a little slack, so a label never flickers at the edge
+                s.far = d; s.at.copy(s.live); s.at.y += 0.3; s.at.project(camera); const edge = was ? 0.97 : 0.82, inside = s.at.z < 1 && Math.abs(s.at.x) < edge && s.at.y < 0.9 && s.at.y > (was ? -0.8 : -0.58);
+                if (inside) { s.view = true; s.at.copy(s.live); s.at.y += s.top; s.at.project(camera); }
             }
-            return found;
         },
     };
 }
