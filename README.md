@@ -25,6 +25,7 @@ A node-graph portfolio built with HTML, CSS and D3.js.
 ├── script.js           The 2D node graph
 ├── style.css           Styles for the graph, overlays, gallery and lightbox
 ├── hike.js             The 3D world: land, forest, campsites, time of day, helicopter
+├── hike-play.js        Playable projects: qubit clock, robot sumo, rod puppet, photo prints
 ├── hike-tour.js        The one-minute tour: its lines and timing
 ├── hike-river.js       The canoe and kayak, and how they handle
 ├── hike-wildlife.js    The animals and the field journal
@@ -97,6 +98,10 @@ Scroll, use the arrow keys or tap a name on the trail menu to walk. Drag to look
 The route is at the top of `hike.js`. Each entry in `STOPS` sets where a campsite sits, which side of the trail it's on, the time of day and the tent colour. `PROPS` holds the objects at each camp. The wildflowers are drawn in the section marked `wildflowers`, and `FOREST`, `RIVER` and `MEADOW` set which kinds grow where. `LAKE` sets the position and size of the lake at the end.
 
 **One-minute tour:** share `hike.html#tour` to open straight into it. The line and timing for each stop are at the top of `hike-tour.js`.
+
+**Playable projects:** four campsites have something to try up close. Each lives in its own block in `hike-play.js`. The prints on the line use the first photo from each of the first four Photography sections in `content.js`.
+
+**Photosensitivity:** lights stay steady, long trips dissolve instead of rushing past trees, and fast movement brings on haze and motion blur. Keep new effects under three flashes a second, and avoid anything that blinks. Visitors who set their device to reduce motion get still scenes.
 
 **Boats:** at the River stop, visitors can take a canoe or a kayak. Scroll or hold Paddle to move, and steer with the arrow keys. `BOATS` in `hike-river.js` sets each boat's speed and turning.
 

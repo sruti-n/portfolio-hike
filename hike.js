@@ -55,17 +55,17 @@ const fbm = (x, y) => noise(x, y) * 0.55 + noise(x * 2.1 + 7, y * 2.1) * 0.28 + 
 const U = {
     uSun: {value: V(0, 1, 0)}, uSunCol: {value: C(0)}, uAmb: {value: C(0)}, uFog: {value: C(0)}, uGlow: {value: C(0)},
     uZen: {value: C(0)}, uHor: {value: C(0)}, uDens: {value: 0.005}, uTime: {value: 0}, uNight: {value: 0},
-    uLamp: {value: new THREE.Vector4(0, 0, 0, 0)}, uAir: {value: 1}, uBoat: {value: new THREE.Vector4(0, 0, 0, 0)}, uClear: {value: 1},
+    uLamp: {value: new THREE.Vector4(0, 0, 0, 0)}, uAir: {value: 1}, uRush: {value: 0}, uBoat: {value: new THREE.Vector4(0, 0, 0, 0)},
 };
 const AIR = `
-uniform vec3 uSun,uSunCol,uAmb,uFog,uGlow,uZen,uHor; uniform float uDens,uTime,uNight,uAir,uClear; uniform vec4 uLamp,uBoat;
+uniform vec3 uSun,uSunCol,uAmb,uFog,uGlow,uZen,uHor; uniform float uDens,uTime,uNight,uAir,uRush; uniform vec4 uLamp,uBoat;
 float h2(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
 float fb(vec2 p){return n2(p)*.55+n2(p*2.1+7.)*.28+n2(p*4.3+3.)*.17;}
 vec3 lampAt(vec3 w){vec3 d=w-uLamp.xyz;return vec3(1.,.52,.2)*uLamp.w/(1.+dot(d,d)*.07);}
 vec3 air(vec3 c,vec3 w){vec3 d=w-cameraPosition;float L=length(d);d/=L;
   float low=exp(-max(w.y-3.,0.)*.045);float f=(1.-exp(-L*uDens*(.4+1.2*low)))*uAir;
-  return mix(c,mix(uFog,uGlow,pow(max(dot(d,uSun),0.),5.)*.75),clamp(f,0.,1.));}
+  f=max(f,uRush*.36);return mix(c,mix(uFog,uGlow,pow(max(dot(d,uSun),0.),5.)*.75),clamp(f,0.,1.));}
 `;
 const mat = (vertexShader, fragmentShader, extra = {}) => {
     const {uniforms = {}, ...rest} = extra;
@@ -268,9 +268,9 @@ function plant(list, tex, {sway = 0.02, cut = 0.42, cols = 3, rows = 2} = {}) {
         void main(){vec2 c=vec2(mod(b.y,${cols}.),floor(b.y/${cols}.));float u=(b.z<0.?1.-uv.x:uv.x);
           vUv=vec2((c.x+.004+u*.992)/${cols}.,(${rows - 1}.-c.y+.004+uv.y*.992)/${rows}.);vec3 d=cameraPosition-a.xyz;d.y=0.;float L=length(d);d/=max(L,.01);vec3 r=vec3(d.z,0.,-d.x);
           vec3 w=a.xyz+r*position.x*a.w;w.y+=position.y*b.x;float s=uv.y*uv.y*b.x*${sway.toFixed(3)};
-          w.x+=sin(uTime*1.1+b.w+a.x*.1)*s;w.z+=cos(uTime*.8+b.w)*s*.6;vW=w;vT=t;vY=uv.y;vNear=smoothstep(.9,2.4,L/uClear);gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`, `
+          w.x+=sin(uTime*1.1+b.w+a.x*.1)*s;w.z+=cos(uTime*.8+b.w)*s*.6;vW=w;vT=t;vY=uv.y;vNear=smoothstep(.9,2.4,L);gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`, `
         uniform sampler2D map;varying vec2 vUv;varying vec3 vW,vT;varying float vY,vNear;
-        void main(){vec4 x=texture2D(map,vUv);if(x.a<${cut}||vNear<.5)discard;vec3 c=x.rgb/x.a*vT;
+        void main(){vec4 x=texture2D(map,vUv,uRush*2.2);if(x.a<${cut}||vNear<.5)discard;vec3 c=x.rgb/x.a*vT;
           vec3 v=normalize(vW-cameraPosition);float back=pow(max(dot(v,uSun),0.),3.);
           c*=uAmb*1.15+uSunCol*(.28+.42*vY)+uSunCol*back*.9;c+=x.rgb*lampAt(vW)*1.6;gl_FragColor=vec4(air(c,vW),1.);}`,
         {uniforms: {map: {value: tex}}, side: THREE.DoubleSide}));
@@ -410,12 +410,12 @@ const mapTex = new THREE.CanvasTexture(mapCv); mapTex.flipY = false; mapTex.anis
 {
     const g = new THREE.PlaneGeometry(SIZE, 90, 1, 1); g.rotateX(-Math.PI / 2); g.translate(0, WATER, 14);
     scene.add(new THREE.Mesh(g, mat(`varying vec3 vW;void main(){vW=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`, `
-        varying vec3 vW;void main(){float c=14.+16.*sin(vW.x/52.);float d=abs(vW.z-c);vec2 p=vec2(vW.x-uTime*1.5,vW.z-c);
-        float a=fb(p*vec2(.35,.9)),b=fb(p*vec2(1.1,2.6)+uTime*.2);vec2 q=vW.xz-uBoat.xy;vec2 hd=vec2(sin(uBoat.z),cos(uBoat.z));float al=dot(q,hd),ac=abs(dot(q,vec2(hd.y,-hd.x)));float wake=uBoat.w*exp(-max(abs(al)-2.,0.)*.35)*exp(-abs(ac-max(0.,2.3-al)*.42-.12)*2.6)*step(al,2.5);
-        vec3 n=normalize(vec3((a-.5)*.5+(b-.5)*.35+sin(length(q)*5.-uTime*5.)*wake*.25,1.,(b-.5)*.6));
+        varying vec3 vW;void main(){float c=14.+16.*sin(vW.x/52.);float d=abs(vW.z-c);vec2 p=vec2(vW.x-uTime*.8,vW.z-c);
+        float a=fb(p*vec2(.35,.9)),b=fb(p*vec2(1.1,2.6)+uTime*.09);vec2 q=vW.xz-uBoat.xy;vec2 hd=vec2(sin(uBoat.z),cos(uBoat.z));float al=dot(q,hd),ac=abs(dot(q,vec2(hd.y,-hd.x)));float wake=uBoat.w*exp(-max(abs(al)-2.,0.)*.35)*exp(-abs(ac-max(0.,2.3-al)*.42-.12)*2.6)*step(al,2.5);
+        vec3 n=normalize(vec3((a-.5)*.26+(b-.5)*.14+sin(length(q)*4.-uTime*2.2)*wake*.14,1.,(b-.5)*.24));
         vec3 v=normalize(cameraPosition-vW);float f=pow(1.-max(dot(n,v),0.),3.);vec3 deep=vec3(.10,.22,.21)*(uAmb*1.5+uSunCol*.4);
-        vec3 r=mix(uHor,uZen,.35+b*.4)*.82;vec3 w=mix(deep,r,.2+.7*f);w+=uSunCol*pow(max(dot(reflect(-v,n),uSun),0.),90.)*1.1;
-        float foam=smoothstep(.62,.74,b+.22*smoothstep(9.,15.,d)+.07*a);w=mix(w,(uAmb+uSunCol*.5)*vec3(.85,.9,.9),clamp(foam*.55+wake*smoothstep(.3,.65,b+wake*.2)*.8,0.,.9));w+=lampAt(vW)*.2;
+        vec3 r=mix(uHor,uZen,.45+b*.18)*.82;vec3 w=mix(deep,r,.2+.7*f);w+=uSunCol*pow(max(dot(reflect(-v,n),uSun),0.),30.)*.22;
+        float foam=smoothstep(.62,.74,b+.22*smoothstep(9.,15.,d)+.07*a);w=mix(w,(uAmb+uSunCol*.5)*vec3(.85,.9,.9),clamp(foam*.13+wake*smoothstep(.3,.65,b+wake*.2)*.8,0.,.9));w+=lampAt(vW)*.2;
         gl_FragColor=vec4(air(w,vW),1.);}`)));
 }
 
@@ -475,7 +475,7 @@ sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
     m.position.set(1750, 215, -420); m.lookAt(0, 215, -120); m.renderOrder = -9; m.frustumCulled = false; scene.add(m);
 }
 // stars
-const starMat = mat(`attribute float s;varying float v;void main(){v=.55+.45*sin(uTime*(1.+fract(s*7.)*2.)+s*40.);vec4 p=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.);gl_Position=p;gl_PointSize=(1.2+fract(s*13.)*fract(s*13.)*3.4)*${renderer.getPixelRatio().toFixed(2)};}`,
+const starMat = mat(`attribute float s;varying float v;void main(){v=.90+.10*sin(uTime*(.15+fract(s*7.)*.2)+s*40.);vec4 p=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.);gl_Position=p;gl_PointSize=(1.2+fract(s*13.)*fract(s*13.)*3.4)*${renderer.getPixelRatio().toFixed(2)};}`,
     `varying float v;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(1.,.97,.9,smoothstep(.5,.1,d)*v*uNight);}`, {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending});
 {
     const p = [], s = []; for (let i = 0; i < 2600; i++) { const a = R(0, 6.283), y = Math.pow(rnd(), 0.8) * 0.97 + 0.03, r = Math.sqrt(1 - y * y); p.push(Math.cos(a) * r * 2500, y * 2500, Math.sin(a) * r * 2500); s.push(rnd()); }
@@ -494,10 +494,10 @@ const starMat = mat(`attribute float s;varying float v;void main(){v=.55+.45*sin
 
 // ---------------------------------------------------------------- simple solid things: tents, signs, bridge, helicopter
 const solids = {}, spinLater = [];
-function solid(color, {glow = 0, wood = 0, moss = 0, map} = {}) {
+function solid(color, {glow = 0, wood = 0, moss = 0, map, gain = 1.45} = {}) {
     const key = [color, glow, wood, moss].join(); if (!map && solids[key]) return solids[key];
     const m = mat(`varying vec3 vW,vN,vP;varying vec2 vUv;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vP=position;vUv=uv;vN=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*viewMatrix*w;}`, `
-        uniform vec3 col;uniform float glow;uniform sampler2D map;varying vec3 vW,vN,vP;varying vec2 vUv;void main(){vec3 n=normalize(vN)*(gl_FrontFacing?1.:-1.);vec3 c=${map ? "texture2D(map,vUv).rgb*1.45" : "col"};
+        uniform vec3 col;uniform float glow;uniform sampler2D map;varying vec3 vW,vN,vP;varying vec2 vUv;void main(){vec3 n=normalize(vN)*(gl_FrontFacing?1.:-1.);vec3 c=${map ? `texture2D(map,vUv).rgb*${gain.toFixed(2)}` : "col"};
         ${wood ? "c*=.72+.5*fb(vec2(dot(vP,vec3(5.,5.,5.)),dot(vP,vec3(.7,.5,.6))));" : "c*=.93+.14*fb(vP.xy*4.+vP.z*3.);"}
         ${moss ? "c=mix(c,vec3(.30,.40,.14),smoothstep(.15,.7,n.y+(fb(vW.xz*3.)-.5)));" : ""}
         vec3 l=uAmb*(.72+.32*n.y)+uSunCol*max(dot(n,uSun),0.)*.8;vec3 c0=c;c=c*l+c0*lampAt(vW)*(.5+.5*max(dot(n,normalize(uLamp.xyz-vW)),0.));
@@ -553,41 +553,10 @@ const PROPS = {
     center(g) {                                               // a summit cairn
         let h = 0; for (let i = 0; i < 8; i++) { const r = 0.6 - i * 0.06, o = put(g, Ball(r, 10), solid("#8b8c8c"), R(-0.05, 0.05), h + r * 0.32, R(-0.05, 0.05), 0, R(0, 6)); o.scale.y = 0.42; h += r * 0.66; }
     },
-    research(g) {                                             // the qubit clock: a servo arm on a ring of lights
-        put(g, Cyl(0.05, 0.07, 1.5), WOOD, -0.45, 0.75, 0); put(g, Cyl(0.05, 0.07, 1.5), WOOD, 0.45, 0.75, 0);
-        put(g, Cyl(0.72, 0.72, 0.07, 40), DARK, 0, 1.75, 0, Math.PI / 2);
-        for (let i = 0; i < 24; i++) { const a = i / 24 * 6.283; put(g, Ball(0.035, 6), solid(i % 6 ? "#3fb7c9" : "#ffd27a", {glow: 1.6}), Math.cos(a) * 0.6, 1.75 + Math.sin(a) * 0.6, 0.06); }
-        const arm = new THREE.Group(); arm.position.set(0, 1.75, 0.08); g.add(arm); put(arm, Box(0.07, 0.56, 0.03), PALE, 0, 0.24, 0); put(g, Cyl(0.08, 0.08, 0.08), STEEL, 0, 1.75, 0.08, Math.PI / 2);
-        spin.push(t => { const s = Math.floor(t / 3) , a = s % 2 ? Math.PI / 2 : 0, b = s % 2 ? 0 : Math.PI / 2; arm.rotation.z = lerp(b, a, smooth(0, 1, (t % 3))) + Math.sin(t * 19) * 0.02; });
-    },
-    engineering(g) {                                          // a wind turbine, and a sumo robot in its ring
-        put(g, Cyl(0.05, 0.1, 3.4), PALE, 1.5, 1.7, -0.6); put(g, Box(0.2, 0.2, 0.5), PALE, 1.5, 3.4, -0.5);
-        const hub = new THREE.Group(); hub.position.set(1.5, 3.4, -0.2); g.add(hub); put(hub, Cyl(0.1, 0.1, 0.12), DARK, 0, 0, 0, Math.PI / 2);
-        for (let i = 0; i < 3; i++) { const b = new THREE.Group(); b.rotation.z = i * 2.094; hub.add(b); put(b, Box(0.2, 1.15, 0.03), CANVAS, 0, 0.66, 0, 0, 0.35); }
-        spin.push(t => { hub.rotation.z = -t * 1.7; });
-        put(g, Cyl(0.95, 1.0, 0.16, 36), DARK, 0, 0.5, 0.3); put(g, Cyl(0.88, 0.88, 0.02, 36), CANVAS, 0, 0.59, 0.3); put(g, Cyl(0.83, 0.83, 0.025, 36), DARK, 0, 0.59, 0.3); put(g, Cyl(0.5, 0.6, 0.45, 12), WOOD, 0, 0.22, 0.3);
-        const bot = new THREE.Group(); bot.position.set(0, 0.62, 0.3); g.add(bot); put(bot, Box(0.36, 0.14, 0.32), PALE, 0, 0.11, 0); put(bot, Box(0.4, 0.13, 0.05), solid("#c9782f"), 0, 0.08, 0.2, -0.5);
-        for (const x of [-0.2, 0.2]) for (const z of [-0.1, 0.1]) put(bot, Cyl(0.07, 0.07, 0.05), STEEL, x, 0.07, z, 0, 0, Math.PI / 2);
-        spin.push(t => { bot.rotation.y = Math.sin(t * 0.7) * 1.4; bot.position.z = 0.3 + Math.sin(t * 0.9) * 0.3; });
-    },
-    craft(g) {                                                // a rod puppet on the workbench
-        put(g, Box(1.9, 0.1, 0.75), PALE, 0, 0.86, 0); for (const x of [-0.8, 0.8]) for (const z of [-0.28, 0.28]) put(g, Box(0.1, 0.85, 0.1), WOOD, x, 0.43, z);
-        const p = new THREE.Group(); p.position.set(0.1, 0.92, 0); g.add(p); put(p, Cyl(0.02, 0.02, 0.5), DARK, 0, 0.25, 0); put(p, Cyl(0.12, 0.17, 0.42, 8), PALE, 0, 0.66, 0); const hd = put(p, Ball(0.15), PALE, 0, 1.06, 0); hd.scale.y = 1.2;
-        put(p, new THREE.ConeGeometry(0.035, 0.1, 6), PALE, 0, 1.06, 0.17, Math.PI / 2); for (const s of [-1, 1]) put(p, Ball(0.02, 6), DARK, s * 0.055, 1.11, 0.135);
-        const arms = [-1, 1].map(s => { const a = new THREE.Group(); a.position.set(s * 0.14, 0.82, 0); p.add(a); put(a, Box(0.3, 0.07, 0.07), PALE, s * 0.16, 0, 0); put(a, Cyl(0.01, 0.01, 0.8, 5), DARK, s * 0.3, -0.38, 0.05); return a; });
-        spin.push(t => { arms[0].rotation.z = -0.3 + Math.sin(t * 1.3) * 0.4; arms[1].rotation.z = 0.3 - Math.sin(t * 1.3 + 1) * 0.4; hd.rotation.y = Math.sin(t * 0.8) * 0.5; });
-        for (let i = 0; i < 4; i++) put(g, Cyl(0.02, 0.025, 0.3, 6), i % 2 ? WOOD : STEEL, -0.75 + i * 0.09, 0.93, 0.1, Math.PI / 2, 0, 0.2); put(g, Cyl(0.3, 0.34, 0.5, 12), WOOD, -1.6, 0.25, 0.4);
-    },
     writing(g) {                                              // a desk with loose pages and a lantern
         put(g, Box(1.6, 0.08, 0.8), WOOD, 0, 0.82, 0); for (const x of [-0.7, 0.7]) put(g, Box(0.08, 0.8, 0.6), WOOD, x, 0.4, 0);
         for (let i = 0; i < 6; i++) put(g, Box(0.24, 0.008, 0.32), CANVAS, -0.35 + i * 0.1, 0.87 + i * 0.009, R(-0.1, 0.15), 0, R(-0.6, 0.6));
         put(g, Box(0.3, 0.07, 0.22), solid("#7c2f2a"), 0.5, 0.9, 0.15, 0, 0.3); put(g, Cyl(0.09, 0.11, 0.2), solid("#ffcf7a", {glow: 1.6}), -0.58, 0.98, -0.1); put(g, new THREE.ConeGeometry(0.14, 0.1, 10), DARK, -0.58, 1.13, -0.1); put(g, Cyl(0.22, 0.25, 0.45), WOOD, 0, 0.22, 0.8);
-    },
-    photography(g) {                                          // a camera on its tripod, prints drying on a line
-        for (let i = 0; i < 3; i++) { const a = i * 2.094; put(g, Cyl(0.02, 0.02, 1.45, 6), DARK, Math.sin(a) * 0.24 - 0.6, 0.7, Math.cos(a) * 0.24, -Math.cos(a) * 0.33, 0, Math.sin(a) * 0.33); }
-        put(g, Box(0.34, 0.23, 0.18), DARK, -0.6, 1.5, 0); put(g, Cyl(0.08, 0.08, 0.2, 14), STEEL, -0.6, 1.5, 0.17, Math.PI / 2); put(g, Box(0.12, 0.07, 0.1), DARK, -0.6, 1.65, 0);
-        for (const x of [0.2, 2.9]) put(g, Cyl(0.04, 0.05, 2), WOOD, x, 1, -0.5); put(g, Cyl(0.008, 0.008, 2.7, 4), CANVAS, 1.55, 1.9, -0.5, 0, 0, Math.PI / 2);
-        [["#e8b27a", "#3d6a7c"], ["#9fc0cc", "#4e6b3e"], ["#e6855a", "#4b3d5c"], ["#c7d6d2", "#2f5e5c"]].forEach(([a, b], i) => { const h = new THREE.Group(); h.position.set(0.6 + i * 0.63, 1.88, -0.49); g.add(h); put(h, Box(0.5, 0.4, 0.012), CANVAS, 0, -0.23, 0); put(h, Box(0.43, 0.17, 0.016), solid(a), 0, -0.14, 0.002); put(h, Box(0.43, 0.16, 0.016), solid(b), 0, -0.3, 0.002); spin.push(t => { h.rotation.x = Math.sin(t * 1.2 + i) * 0.12; }); });
     },
     kuchipudi(g) {                                            // a small stage ringed with oil lamps
         put(g, Cyl(1.7, 1.8, 0.28, 40), solid("#8a3b2a", {wood: 1}), 0, 0.14, 0); put(g, Cyl(1.5, 1.5, 0.02, 40), solid("#d9a441"), 0, 0.29, 0); put(g, Cyl(1.42, 1.42, 0.03, 40), solid("#8a3b2a", {wood: 1}), 0, 0.29, 0);
@@ -597,7 +566,7 @@ const PROPS = {
     },
 };
 const flameMat = mat(`varying vec2 vU;void main(){vU=uv;vec4 c=modelViewMatrix*vec4(0.,0.,0.,1.);c.xy+=vec2(position.x*1.1,position.y*1.7+.75);gl_Position=projectionMatrix*c;}`,
-    `uniform float on;varying vec2 vU;void main(){vec2 p=vec2(vU.x*2.-1.,vU.y);p.x+=(fb(vec2(vU.x*3.,vU.y*3.-uTime*2.4))-.5)*.9*p.y;float w=.62*(1.-p.y)*smoothstep(0.,.14,p.y+.06);float f=smoothstep(w,w*.25,abs(p.x));
+    `uniform float on;varying vec2 vU;void main(){vec2 p=vec2(vU.x*2.-1.,vU.y);p.x+=(fb(vec2(vU.x*3.,vU.y*3.-uTime*.9))-.5)*.7*p.y;float w=.62*(1.-p.y)*smoothstep(0.,.14,p.y+.06);float f=smoothstep(w,w*.25,abs(p.x));
      vec3 c=mix(vec3(1.,.28,.06),vec3(1.,.86,.42),f*(1.-p.y*.8));gl_FragColor=vec4(c,f*smoothstep(1.,.55,p.y)*on);}`, {uniforms: {on: {value: 1}}, transparent: true, depthWrite: false});
 function camp(s) {
     const g = new THREE.Group(); g.position.copy(s.pos); g.rotation.y = s.face; scene.add(g);     // local +z points at the trail
@@ -633,7 +602,9 @@ const heli = new THREE.Group(), rotor = new THREE.Group(), tail = new THREE.Grou
     const red = solid("#b8402c"), cream = solid("#e9e0cb"), glass = solid("#9fc3cf", {glow: 0.12});
     const bodyM = put(heli, Ball(1.2, 20), red, 0, 1.55, 0); bodyM.scale.set(0.82, 0.92, 1.35); const g1 = put(heli, Ball(1.14, 20), glass, 0, 1.68, 0.5); g1.scale.set(0.8, 0.8, 1.06);
     put(heli, Box(0.1, 1.5, 0.06), red, 0, 1.75, 1.66, -0.35); put(heli, Cyl(0.34, 0.11, 3.6, 10), red, 0, 1.85, -2.9, Math.PI / 2 - 0.05); put(heli, Box(0.07, 1.0, 0.55), cream, 0, 2.35, -4.6, 0.35); put(heli, Box(1.2, 0.05, 0.35), cream, 0, 1.95, -4.0);
-    put(heli, Cyl(0.09, 0.13, 0.6), DARK, 0, 2.85, 0); rotor.position.set(0, 3.15, 0); heli.add(rotor); for (let i = 0; i < 2; i++) put(rotor, Box(8.4, 0.04, 0.24), DARK, 0, 0, 0, 0, i * Math.PI / 2);
+    put(heli, Cyl(0.09, 0.13, 0.6), DARK, 0, 2.85, 0); rotor.position.set(0, 3.15, 0); heli.add(rotor); const still = new THREE.Group(); rotor.add(still); for (let i = 0; i < 2; i++) put(still, Box(8.4, 0.04, 0.24), DARK, 0, 0, 0, 0, i * Math.PI / 2);
+    const blur = put(rotor, new THREE.CircleGeometry(4.2, 48).rotateX(-Math.PI / 2), mat(`varying vec2 vP;void main(){vP=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`, `varying vec2 vP;void main(){gl_FragColor=vec4(uAmb*.35,.20*smoothstep(4.2,3.9,length(vP)));}`, {transparent: true, depthWrite: false, side: THREE.DoubleSide})); blur.visible = false;
+    rotor.fly = on => { still.visible = !on; blur.visible = on; };          // a steady blurred disc in the air, because spinning blades flicker
     tail.position.set(0.12, 2.2, -4.7); heli.add(tail); for (let i = 0; i < 2; i++) put(tail, Box(0.03, 1.1, 0.1), DARK, 0, 0, 0, i * Math.PI / 2);
     for (const s of [-1, 1]) { put(heli, Cyl(0.055, 0.055, 3.1, 8), DARK, s * 0.95, 0.12, 0.1, Math.PI / 2); for (const z of [-0.7, 0.8]) put(heli, Cyl(0.04, 0.04, 1.1, 6), DARK, s * 0.75, 0.6, z, 0, 0, s * 0.4); }
     heli.position.copy(pad); heli.rotation.y = -2.2; scene.add(heli);
@@ -647,14 +618,15 @@ const flies = (() => {
     for (let i = 0; i < 520; i++) { const a = R(0, 6.283), e = R(0.35, 1.7), x = LAKE.x + Math.cos(a) * LAKE.rx * e, z = LAKE.z + Math.sin(a) * LAKE.rz * e; p.push(x, Math.max(LAKE.y, ground(x, z)) + R(0.5, 3.4), z); s.push(rnd()); }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("s", new THREE.Float32BufferAttribute(s, 1));
     const m = new THREE.Points(g, mat(`attribute float s;varying float v;void main(){vec3 w=position;float a=s*50.;w.x+=sin(uTime*.35+a)*1.8+sin(uTime*.9+a*2.)*.4;w.z+=cos(uTime*.3+a*1.7)*1.8;w.y+=sin(uTime*.5+a*3.)*.6;
-        v=pow(.5+.5*sin(uTime*(.9+s)+a*5.),3.)*smoothstep(.05,.5,uNight);vec4 q=viewMatrix*vec4(w,1.);gl_Position=projectionMatrix*q;gl_PointSize=min(150.*${renderer.getPixelRatio().toFixed(2)}/-q.z*1.6,60.);}`,
+        v=(.30+.45*(.5+.5*sin(uTime*(.28+s*.22)+a*5.)))*smoothstep(.05,.5,uNight);vec4 q=viewMatrix*vec4(w,1.);gl_Position=projectionMatrix*q;gl_PointSize=min(150.*${renderer.getPixelRatio().toFixed(2)}/-q.z*1.6,60.);}`,
         `varying float v;void main(){float d=length(gl_PointCoord-.5)*2.;float a=smoothstep(1.,0.,d);gl_FragColor=vec4(vec3(.95,1.,.45),(a*a*.45+smoothstep(.25,.1,d))*v);}`, {transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}));
     m.frustumCulled = false; m.renderOrder = 8; scene.add(m); return m;
 })();
 
 // ---------------------------------------------------------------- boats and wildlife (see hike-river.js and hike-wildlife.js)
-const kit = {THREE, scene, mat, put, Box, Cyl, Ball, V, R, lerp, clamp, smooth, ground, riverZ, WATER, LAKE, U, solid, small, calm, clickable, spots, launchX, WOOD, PALE, DARK, ROCK,
+const kit = {STEEL, CANVAS, THREE, scene, mat, put, Box, Cyl, Ball, V, R, lerp, clamp, smooth, ground, riverZ, WATER, LAKE, U, solid, small, calm, clickable, spots, launchX, WOOD, PALE, DARK, ROCK,
     camps: [...STOPS.slice(0, 5).map(s => s.pos), V(launchX, 0, riverZ(launchX) - 20)], cue: n => HikeSound.cue(n), heading: () => river.on ? Math.sin(river.on.h) : 1};
+const games = HikePlay.build(kit); for (const id in games) PROPS[id] = g => { games[id].group = g; games[id].make(g); };     // see hike-play.js
 const river = HikeRiver.build(kit), wild = HikeWildlife.build(kit);
 
 // ---------------------------------------------------------------- the constellation: the same node graph as the 2D site
@@ -690,13 +662,13 @@ function trailView(p) {
     const a = at(f + 0.016 * K), b = at(f + 0.03 * K); want.copy(a).lerp(b, 0.5); want.y += 1.9;
     { const k = smooth(1, 0.3, Math.abs(f - topF) / (0.028 * K)); if (k > 0) want.lerp(eye.clone().addScaledVector(V(-0.42, -0.11, 0.86), 14), k); }
     { const k = smooth(0.955, 0.995, f); if (k > 0) want.lerp(eye.clone().addScaledVector(V(1, -0.05, -0.085), 14), k); }
-    const dir = want.sub(eye).normalize();
+    const dir = want.sub(eye).normalize(), gaze = 1 - 0.92 * U.uRush.value;        // glance at things beside the trail, unless hurrying past
     for (const s of STOPS) {
-        const d = (f - s.f) / (0.026 * K), k = 0.78 * smooth(1, 0.25, Math.abs(d + 0.28));
+        const d = (f - s.f) / (0.026 * K), k = gaze * 0.78 * smooth(1, 0.25, Math.abs(d + 0.28));
         if (k > 0) { tmp.copy(s.pos).setY(s.pos.y + 1.5).sub(eye).normalize(); dir.lerp(tmp, k).normalize(); }
     }
-    { const k = 0.6 * smooth(1, 0.2, Math.abs((f - padF + 0.01 * K) / (0.022 * K))); if (k > 0) { tmp.copy(pad).setY(pad.y + 1.8).sub(eye).normalize(); dir.lerp(tmp, k).normalize(); } }
-    { const k = 0.8 * smooth(1, 0.2, Math.abs((f - launchF + 0.006 * K) / (0.02 * K))); if (k > 0) { tmp.set(launchX, WATER + 1.2, riverZ(launchX) - 8).sub(eye).normalize(); dir.lerp(tmp, k).normalize(); } }
+    { const k = gaze * 0.6 * smooth(1, 0.2, Math.abs((f - padF + 0.01 * K) / (0.022 * K))); if (k > 0) { tmp.copy(pad).setY(pad.y + 1.8).sub(eye).normalize(); dir.lerp(tmp, k).normalize(); } }
+    { const k = gaze * 0.8 * smooth(1, 0.2, Math.abs((f - launchF + 0.006 * K) / (0.02 * K))); if (k > 0) { tmp.set(launchX, WATER + 1.2, riverZ(launchX) - 8).sub(eye).normalize(); dir.lerp(tmp, k).normalize(); } }
     if (p > WALK_END) dir.lerp(LOOK_END, smooth(WALK_END, 0.985, p)).normalize();
     return dir;
 }
@@ -708,35 +680,52 @@ function launch(kind) { $("camp").hidden = true; current = null; walk = null; ri
 function ashore() { river.leave(); body.classList.remove("boating"); prof.hidden = false; $("skip").hidden = $("paddles").hidden = true; $("hint").hidden = true; P = goal = launchP; snap = true; yaw = pitch = yawT = pitchT = 0; U.uBoat.value.w = 0; }
 const coarse = matchMedia("(pointer: coarse)").matches; let hintT = 0;
 function tell(s) { $("hint").textContent = s; $("hint").hidden = false; hintT = 7; }
-function walkTo(p) { if (flight || river.on) return; const far = Math.abs(p - P); if (calm || far < 0.002) { P = goal = p; walk = null; snap = true; return; } walk = {from: P, to: p, t: 0, time: clamp(1.4 + far * 22, 1.8, 9)}; yawT = pitchT = 0; }
+// Motion blur: while things rush past, each frame melts into the last few, so light and dark never alternate sharply.
+let blending = false;
+function blend(dt) {
+    const k = U.uRush.value; if (veilT > 0) { blending = false; return; } if (k < 0.04) { if (blending) { blending = false; veil.style.opacity = 0; veil.width = veil.height = 1; } return; }
+    const w = canvas.width >> 1, h = canvas.height >> 1; if (!blending || veil.width !== w) { veil.width = w; veil.height = h; veilInk.globalAlpha = 1; blending = true; } else veilInk.globalAlpha = 1 - Math.exp(-dt / 0.24);
+    veilInk.drawImage(canvas, 0, 0, w, h); veilInk.globalAlpha = 1; veil.style.opacity = 0.86 * smooth(0.04, 0.5, k);
+}
+function walkTo(p) { if (flight || river.on || game) return; const far = Math.abs(p - P); yawT = pitchT = 0; walk = null; if (far < 0.002) { P = goal = p; return; } if (calm || far > 0.032) { dissolve(() => { P = goal = p; yaw = pitch = 0; }); return; } walk = {from: P, to: p, t: 0, time: clamp(far / 0.0031, 1.8, 10)}; }
 let snap = true;
+// Long trips melt from one view into the next. Rushing past the trees would flicker, which is hard on photosensitive eyes.
+const veil = $("veil"), veilInk = veil.getContext("2d"); let veilT = 0;
+function dissolve(change) {
+    if (canvas.width && frame.q) { veil.width = canvas.width; veil.height = canvas.height; renderer.render(scene, camera); veilInk.drawImage(canvas, 0, 0); veil.style.opacity = 1; veilT = 1.5; }
+    change(); snap = true;
+}
 function look(id) { opened = true; openOverlay(id); $("overlay-back").focus({preventScroll: true}); }
 const busy = () => overlay.classList.contains("open") || lightbox.classList.contains("open");
-function push(d) { if (body.classList.contains("intro") || flight || tour || busy()) return; if (river.on) { river.paddle(d * 26); yawT *= 0.9; pitchT *= 0.9; return; } walk = null; goal = clamp(goal + d); yawT *= 0.96; pitchT *= 0.96; $("hint").hidden = true; }
+function push(d) { if (body.classList.contains("intro") || flight || tour || game || busy()) return; if (river.on) { river.paddle(d * 26); yawT *= 0.9; pitchT *= 0.9; return; } walk = null; goal = clamp(clamp(goal + d, P - 0.02, P + 0.02)); yawT *= 0.96; pitchT *= 0.96; $("hint").hidden = true; }
 addEventListener("wheel", e => push(clamp(e.deltaY * (e.deltaMode ? 24 : 1), -160, 160) * 0.00012), {passive: true});
 let drag = null;
-canvas.addEventListener("pointerdown", e => { drag = {x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, touch: e.pointerType === "touch"}; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener("pointerdown", e => { drag = {x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, touch: e.pointerType === "touch"}; canvas.setPointerCapture(e.pointerId); if (game && game.g.down) { const p = onPuppet(e); drag.hold = !!p && game.g.down(p); } });
 canvas.addEventListener("pointermove", e => {
+    if (game && game.g.down && drag && drag.hold) { const p = onPuppet(e); if (p) game.g.drag(p); return; }
     if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
     if (river.on && drag.touch) { river.paddle(dy * -0.006); river.steer(dx * -0.006); } else if (drag.touch) { push(dy * -0.00024); yawT = clamp(yawT + dx * 0.004, -2.6, 2.6); } else { yawT = clamp(yawT + dx * 0.0035, -2.9, 2.9); pitchT = clamp(pitchT + dy * 0.0028, -0.7, 0.9); }
 });
 const ray = new THREE.Raycaster();
 canvas.addEventListener("pointerup", e => {
-    const d = drag; drag = null; if (!d || Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 6 || body.classList.contains("intro") || flight || tour || river.on) return;
+    const d = drag; drag = null; if (game && game.g.up) game.g.up(); if (!d || Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 6 || body.classList.contains("intro") || flight || tour || river.on || (game && game.id !== "photography")) return;
     ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera); ray.far = 40;
-    const hit = ray.intersectObjects(clickable, false)[0]; if (!hit) return; if (hit.object.userData.boat) { if (nearLaunch()) launch(hit.object.userData.boat); else walkTo(launchP); } else if (hit.object.userData.heli) { if (nearPad()) takeOff(); } else if (current === hit.object.userData.stop.id) look(current); else walkTo(MENU.find(m => m.id === hit.object.userData.stop.id).P);
+    const hit = ray.intersectObjects(clickable, false)[0]; if (!hit) return; if (hit.object.userData.print && (game || current === "photography")) { hit.object.userData.print.open(); return; } if (game) return; if (hit.object.userData.boat) { if (nearLaunch()) launch(hit.object.userData.boat); else walkTo(launchP); } else if (hit.object.userData.heli) { if (nearPad()) takeOff(); } else if (current === hit.object.userData.stop.id) look(current); else walkTo(MENU.find(m => m.id === hit.object.userData.stop.id).P);
 });
-canvas.addEventListener("pointercancel", () => { drag = null; });
+canvas.addEventListener("pointercancel", () => { drag = null; if (game && game.g.up) game.g.up(); });
+let wasLit = false; addEventListener("keydown", () => { wasLit = lightbox.classList.contains("open"); }, true);      // Escape should close only the photo
 addEventListener("keydown", e => {
+    if (wasLit) return;
     if (e.key === "Escape" && overlay.classList.contains("open") && !lightbox.classList.contains("open")) { $("overlay-back").click(); return; }
-    if (tour && !busy() && $("journal").hidden) { const i = HikeTour.at(tour.t, tourPlaces, 0).i, n = HikeTour.STOPS.length - 1; if (e.key === "Escape") endTour(false); else if (e.key === "ArrowRight") tourTo(Math.min(n, i + 1)); else if (e.key === "ArrowLeft") tourTo(Math.max(0, i - 1)); else if (e.key === " " && e.target.tagName !== "BUTTON") pauseTour(); else return; e.preventDefault(); return; }
+    if (game && !busy()) { if (e.key === "Escape") { $("skip").click(); return; } if (!e.metaKey && !e.ctrlKey && !e.altKey && e.target.tagName !== "INPUT" && game.g.key && !(e.repeat && !game.g.holds) && game.g.key(e.key, true)) e.preventDefault(); return; }
+    if (tour && !busy() && $("journal").hidden) { const i = HikeTour.at(tour.t, tourPlaces).i, n = HikeTour.STOPS.length - 1; if (e.key === "Escape") endTour(false); else if (e.key === "ArrowRight") tourTo(Math.min(n, i + 1)); else if (e.key === "ArrowLeft") tourTo(Math.max(0, i - 1)); else if (e.key === " " && e.target.tagName !== "BUTTON") pauseTour(); else return; e.preventDefault(); return; }
     if (river.on && !busy()) { const k = BOATKEYS[e.key]; if (k) { e.preventDefault(); river.keys[k] = 1; $("hint").hidden = true; return; } if (e.key === "Escape" && $("journal").hidden) { ashore(); return; } }
     if (e.key === "Escape" && !$("journal").hidden) { journal(false); return; }
     const k = {ArrowUp: 1, w: 1, PageDown: 5, ArrowDown: -1, s: -1, PageUp: -5}[e.key]; if (k && !busy()) { e.preventDefault(); push(k * 0.0045); }
     if (!busy() && (e.key === "ArrowLeft" || e.key === "ArrowRight")) yawT = clamp(yawT + (e.key === "ArrowLeft" ? 0.25 : -0.25), -2.9, 2.9);
 });
 const BOATKEYS = {ArrowUp: "go", w: "go", ArrowDown: "back", s: "back", ArrowLeft: "left", a: "left", ArrowRight: "right", d: "right"};
-addEventListener("keyup", e => { const k = BOATKEYS[e.key]; if (k) river.keys[k] = 0; });
+addEventListener("keyup", e => { if (game && game.g.holds) game.g.key(e.key, false); const k = BOATKEYS[e.key]; if (k) river.keys[k] = 0; });
 addEventListener("blur", () => { for (const k in river.keys) river.keys[k] = 0; });
 document.querySelectorAll("#paddles button").forEach(b => { const k = b.dataset.key, set = v => e => { river.keys[k] = v; if (v) $("hint").hidden = true; }; b.addEventListener("pointerdown", set(1)); for (const n of ["pointerup", "pointercancel", "pointerleave"]) b.addEventListener(n, set(0)); b.addEventListener("keydown", e => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); river.keys[k] = 1; } }); b.addEventListener("keyup", set(0)); b.addEventListener("blur", set(0)); b.addEventListener("contextmenu", e => e.preventDefault()); });
 
@@ -749,59 +738,60 @@ function tally() {
 }
 function journal(open) { $("journal").hidden = !open; $("wild").setAttribute("aria-expanded", open); if (open) { $("toast").hidden = true; $("journal-close").focus({preventScroll: true}); } else $("wild").focus({preventScroll: true}); }
 $("wild").onclick = () => journal($("journal").hidden); $("journal-close").onclick = () => journal(false);
-$("overlay-back").addEventListener("click", () => { opened = false; const b = tour ? $("tour-open") : $("camp").hidden ? null : $("camp-open"); if (b) setTimeout(() => b.focus({preventScroll: true}), 30); });
+$("overlay-back").addEventListener("click", () => { opened = false; const b = game ? null : tour ? $("tour-open") : $("camp").hidden ? null : $("camp-open"); if (b) setTimeout(() => b.focus({preventScroll: true}), 30); });
 
 const nearPad = () => Math.abs(P - (padF - 0.008 * K) * WALK_END) < 0.02;
 function takeOff() { $("camp").hidden = true; current = null; flight = {t: 0, time: 34}; walk = null; prof.hidden = true; $("skip").textContent = "Land now"; $("skip").hidden = false; }
 function land() { flight = null; prof.hidden = false; $("skip").hidden = true; P = goal = summitP; snap = true; heli.position.set(21, ground(21, -230), -230); heli.rotation.set(0, 0.6, 0); yawT = pitchT = 0; }
-$("skip").onclick = () => river.on ? ashore() : land();
+$("skip").onclick = () => dissolve(() => game ? stopPlay() : river.on ? ashore() : land());
+
+// ---------------------------------------------------------------- playing with a project up close (the projects are in hike-play.js)
+let game = null; const gameEye = V(), gameAt = V();
+function startPlay(id) {
+    const g = games[id]; if (!g || flight || river.on || tour) return; walk = null; current = null; $("camp").hidden = $("hint").hidden = $("toast").hidden = prof.hidden = true; toastT = hintT = 0; yawT = pitchT = 0; game = {id, g, t: 0, from: eye.clone()}; body.classList.add("playing");
+    $("play-title").textContent = g.title; $("play-controls").textContent = ""; $("play").hidden = false; $("skip").textContent = "Back to the trail"; $("skip").hidden = false;
+    g.controls($("play-controls"), s => { $("play-say").textContent = s; }, s => { $("play-stat").textContent = s; $("play-stat").hidden = !s; }); $("play-title").focus({preventScroll: true});
+}
+function stopPlay() { if (!game) return; game.g.leave(); game = null; body.classList.remove("playing"); $("play").hidden = $("skip").hidden = true; prof.hidden = false; placeMenu(); snap = true; }
+function gameView() {                                         // glide in from the trail and settle in front of the object
+    const v = game.g.view, e = innerWidth / innerHeight < 0.8 && v.tall ? v.tall : v.eye, k = calm ? 1 : smooth(0, 1.8, game.t); game.g.group.localToWorld(gameEye.set(...e)); game.g.group.localToWorld(gameAt.set(...v.at)); eye.lerpVectors(game.from, gameEye, k); return gameAt.clone().sub(eye).normalize();
+}
+function onPuppet(e) {                                        // where the pointer touches the upright plane the object stands in
+    ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera); const g = game.g.group, o = g.worldToLocal(ray.ray.origin.clone()), q = g.worldToLocal(ray.ray.origin.clone().add(ray.ray.direction)).sub(o); return Math.abs(q.z) < 1e-4 ? null : o.addScaledVector(q, (0.06 - o.z) / q.z);
+}
 
 // ---------------------------------------------------------------- the one-minute tour (its words and timing are in hike-tour.js)
 let tour = null;
 const tourPlaces = HikeTour.STOPS.map(s => s.id === "lake" ? 1 : MENU.find(m => m.id === s.id).P);
 HikeTour.STOPS.forEach((s, i) => { const b = document.createElement("button"); b.setAttribute("aria-label", s.title ? "Go to the lake" : `Go to ${title(s.id)}`); b.innerHTML = "<i></i>"; b.onclick = () => tourTo(i); $("tour-steps").append(b); s.el = b; });
 function startTour(sound) {
-    if (flight) land(); if (river.on) ashore(); if (!$("journal").hidden) $("journal").hidden = true;
+    if (game) stopPlay(); if (flight) land(); if (river.on) ashore(); if (!$("journal").hidden) $("journal").hidden = true;
     body.classList.remove("intro"); body.classList.add("touring"); walk = null; current = null; $("camp").hidden = $("hint").hidden = $("toast").hidden = prof.hidden = true; toastT = hintT = 0;
-    P = goal = 0; snap = true; leg0 = null; yaw = pitch = yawT = pitchT = 0; tour = {t: 0, paused: false, shown: -1}; $("tour").hidden = false; $("tour-words").className = ""; $("tour-pause").textContent = "Pause"; if (sound) setSound(true); $("tour-pause").focus({preventScroll: true});
+    yaw = pitch = yawT = pitchT = 0; tour = {t: 0, i: -1, paused: false, shown: -1}; $("tour").hidden = false; $("tour-words").className = ""; $("tour-pause").textContent = "Pause"; if (sound) setSound(true); $("tour-pause").focus({preventScroll: true});
 }
-function endTour(done) { if (!tour) return; tour = null; canvas.style.opacity = ""; body.classList.remove("touring"); $("tour").hidden = true; prof.hidden = false; placeMenu(); goal = P; yawT = pitchT = 0; if (done) tell("Pick a star, or use the trail to visit any stop."); }
+function endTour(done) { if (!tour) return; tour = null; body.classList.remove("touring"); $("tour").hidden = true; prof.hidden = false; placeMenu(); goal = P; yawT = pitchT = 0; if (done) tell("Pick a star, or use the trail to visit any stop."); }
 function pauseTour(v = !tour.paused) { tour.paused = v; $("tour-pause").textContent = v ? "Play" : "Pause"; }
-function tourTo(i) { if (!tour) return; tour.t = HikeTour.STOPS[i].arrive - 0.05; snap = true; yawT = pitchT = 0; }
+function tourTo(i) { if (!tour) return; tour.t = HikeTour.STOPS[i].from + 0.001; yawT = pitchT = 0; }
 function tourStep(dt) {
     if (!tour.paused && !busy() && $("journal").hidden) tour.t += dt; if (tour.t >= HikeTour.total) { endTour(true); return null; }
-    const v = HikeTour.at(tour.t, tourPlaces, 0), s = HikeTour.STOPS[v.i];
+    const v = HikeTour.at(tour.t, tourPlaces), s = HikeTour.STOPS[v.i];
+    if (tour.i !== v.i) { tour.i = v.i; dissolve(() => { P = goal = v.P; }); }
     if (tour.shown !== v.i && v.read) { tour.shown = v.i; $("tour-title").textContent = s.title || title(s.id); $("tour-line").textContent = s.line; $("tour-open").hidden = s.id === "lake"; $("tour-open").onclick = () => look(s.id); }
     $("tour-words").className = v.read && tour.shown === v.i ? "on" : "";
-    HikeTour.STOPS.forEach((q, i) => { q.el.firstChild.style.transform = `scaleX(${clamp((tour.t - q.from) / (q.leave - q.from))})`; i === v.i ? q.el.setAttribute("aria-current", "step") : q.el.removeAttribute("aria-current"); });
-    {                                                         // slow fades between stops; flying past the trees flickered too much
-        const cut = v.k < 1; canvas.style.opacity = cut ? Math.abs(v.k * 2 - 1) : ""; const there = !cut || v.k > 0.5; v.P = there ? tourPlaces[v.i] : v.i ? tourPlaces[v.i - 1] : 0; v.air = 0; if (there !== tour.there) { tour.there = there; snap = true; }
-    }
+    HikeTour.STOPS.forEach((q, i) => { q.el.firstChild.style.transform = `scaleX(${clamp((tour.t - q.from) / q.stay)})`; i === v.i ? q.el.setAttribute("aria-current", "step") : q.el.removeAttribute("aria-current"); });
     return v;
-}
-// Between stops the camera rises off the path and turns in one slow sweep, from the last view to the next.
-const avg = V(), ahead = V(), facing = d => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(V(), d, V(0, 1, 0))), qLeg = new THREE.Quaternion();
-let leg0 = null;
-function soar(v) {
-    if (v.k >= 1) { leg0 = null; return trailView(v.P); }
-    if (!leg0 || leg0.i !== v.i) leg0 = {i: v.i, a: facing(trailView(v.i ? tourPlaces[v.i - 1] + HikeTour.DRIFT : 0)), b: facing(trailView(tourPlaces[v.i]))};
-    const f = clamp(v.P / WALK_END), w = 0.014 * K * v.air, up = (4 + Math.min(11, v.span / WALK_END * 1000 * 0.06)) * v.air, near = clamp(v.P / WALK_END);
-    eye.copy(at(near)); eye.y += 1.95; if (!onBridgeNow(eye)) eye.y = Math.max(eye.y, ground(eye.x, eye.z) + 1.7);
-    avg.set(0, 0, 0); ahead.set(0, 0, 0); for (let i = -3; i <= 3; i++) { avg.add(at(f + w * i / 3)); ahead.add(at(f + (0.06 + 0.04 * i / 3) * K)); } avg.divideScalar(7); ahead.divideScalar(7);
-    const floor = onBridgeNow(avg) ? DECK + 1.9 : ground(avg.x, avg.z) + 2; avg.y = Math.max(avg.y + 1.95 + up, floor + up * 0.8); eye.lerp(avg, smooth(0, 0.3, v.air));
-    const turn = v.k * v.k * (3 - 2 * v.k); qLeg.copy(leg0.a).slerp(leg0.b, turn); ahead.y += 1.5; ahead.sub(eye); if (ahead.lengthSq() > 9) { ahead.normalize(); const agree = ahead.dot(tmp.set(0, 0, -1).applyQuaternion(qLeg)); qLeg.slerp(facing(ahead), 0.42 * v.air * smooth(-0.1, 0.8, agree)); }   // glance where the trail goes, unless that means looking back
-    return V(0, 0, -1).applyQuaternion(qLeg);
 }
 $("tour-start").onclick = () => startTour(true); $("bar-tour").onclick = () => startTour(false); $("tour-pause").onclick = () => pauseTour(); $("tour-leave").onclick = () => endTour(false);
 
 // ---------------------------------------------------------------- campsite board and elevation profile
 function board() {
-    let id = null; if (!flight && !river.on && !tour && !body.classList.contains("intro")) { for (const s of STOPS) if (P > s.P - 0.012 && P < s.P + 0.022) id = s.id; if (!id && nearPad()) id = "heli"; if (nearLaunch()) id = "river"; if (P > summitP - 0.012 && P < summitP + 0.016) id = "center"; }
+    let id = null; if (!flight && !river.on && !tour && !game && !body.classList.contains("intro")) { for (const s of STOPS) if (P > s.P - 0.012 && P < s.P + 0.022) id = s.id; if (!id && nearPad()) id = "heli"; if (nearLaunch()) id = "river"; if (P > summitP - 0.012 && P < summitP + 0.016) id = "center"; }
     if (id === current) return; current = id; if (id) $("hint").hidden = true; const c = $("camp"); c.hidden = !id; if (!id) return;
-    const [h, p] = [c.querySelector("h2"), c.querySelector("p")], open = $("camp-open"), alt = $("camp-alt"); alt.hidden = true;
+    const [h, p] = [c.querySelector("h2"), c.querySelector("p")], open = $("camp-open"), alt = $("camp-alt"); alt.hidden = $("camp-play").hidden = true;
     if (id === "river") { h.textContent = "River launch"; p.textContent = "Take a boat out and see who lives along the water. You'll come back to this spot."; open.textContent = "Take the canoe"; open.onclick = () => launch("canoe"); alt.hidden = false; alt.textContent = "Take the kayak"; alt.onclick = () => launch("kayak"); return; }
     if (id === "heli") { h.textContent = "Sunset helicopter ride"; p.textContent = "Fly over the valley and land on the summit, or keep walking up."; open.textContent = "Take the helicopter"; open.onclick = takeOff; return; }
     h.textContent = title(id); p.textContent = id === "center" ? "You made it to the summit. The trail ends at the lake just below, where the stars come out." : panelContent[id].items.map(i => shorten(i.label)).join(", ") + ".";
+    const play = $("camp-play"); play.hidden = !games[id]; if (games[id]) { play.textContent = games[id].play; play.onclick = () => startPlay(id); }
     open.textContent = id === "center" ? "Read about me" : "Look inside"; open.onclick = () => look(id);
     const n = MENU.findIndex(m => m.id === id), next = MENU[n + 1]; alt.hidden = false; alt.textContent = id === "center" ? "Walk to the lake" : "Walk on"; alt.onclick = () => walkTo(next.P);
 }
@@ -837,51 +827,57 @@ addEventListener("resize", resize);
 
 // ---------------------------------------------------------------- every frame
 let covered = 0, slow = 0.016, tuned = 2, quality = renderer.getPixelRatio();
-let last = 0, clock = 0, soundTick = 0, shift = 0; const boatDir = V();
+let last = 0, clock = 0, soundTick = 0, shift = 0, rise = 0, facingAhead = 1, swing = 0; const qWas = new THREE.Quaternion(); const boatDir = V();
 function frame(dt, draw = true) {
     clock += dt; U.uTime.value = calm ? 3 : clock; const t = U.uTime.value;
     if (walk) { walk.t += dt / walk.time; const k = clamp(walk.t); P = goal = lerp(walk.from, walk.to, k * k * (3 - 2 * k)); if (k >= 1) walk = null; $("hint").hidden = $("hint").hidden || P > 0.03; }
     const leg = tour ? tourStep(dt) : null; if (leg) { P = goal = leg.P; if (!drag) { yawT *= Math.exp(-dt * 1.2); pitchT *= Math.exp(-dt * 1.2); } }
-    const before = P; P += (goal - P) * (1 - Math.exp(-dt * 5)); if (Math.abs(goal - P) < 1e-5) P = goal;
-    let day = dayAt(P), blades = 1.2;
+    const before = P, snapped = snap; P += clamp((goal - P) * (1 - Math.exp(-dt * 5)), -0.0046 * dt * facingAhead, 0.0046 * dt * facingAhead);   // about 5 metres a second at most, so light and dark never flicker past
+    if (Math.abs(goal - P) < 1e-5) P = goal;
+    let day = dayAt(P);
     yaw += (yawT - yaw) * (1 - Math.exp(-dt * 9)); pitch += (pitchT - pitch) * (1 - Math.exp(-dt * 9));
     let dir, ride = 0;
     if (flight) {
-        flight.t += dt / flight.time; const k = clamp(flight.t), e = k * k * (3 - 2 * k) * 0.5 + k * 0.5; blades = 26; day = lerp(0.765, 0.865, k);
+        flight.t += dt / flight.time; const k = clamp(flight.t), e = k * k * (3 - 2 * k) * 0.5 + k * 0.5; day = lerp(0.765, 0.865, k);
         const p = flightPath.getPointAt(e), q = flightPath.getPointAt(Math.min(1, e + 0.012)), q2 = flightPath.getPointAt(Math.min(1, e + 0.05)); heli.position.copy(p);
         tmp.copy(q).sub(p); if (tmp.lengthSq() > 1e-4) { const h = Math.atan2(tmp.x, tmp.z), h2 = Math.atan2(q2.x - p.x, q2.z - p.z); let turn = Math.atan2(Math.sin(h2 - h), Math.cos(h2 - h)); if (k > 0.04 && k < 0.97) { let dh = Math.atan2(Math.sin(h - heli.rotation.y), Math.cos(h - heli.rotation.y)); heli.rotation.y += dh * (1 - Math.exp(-dt * 3)); } heli.rotation.order = "YXZ"; heli.rotation.x = lerp(heli.rotation.x, 0.1, dt * 2); heli.rotation.z = lerp(heli.rotation.z, -turn * 0.7, Math.min(1, dt * 2)); }
         const a = heli.rotation.y + 0.55 * Math.sin(k * 5), lift = smooth(0, 0.08, k); want.set(p.x - Math.sin(a) * 15, p.y + 4.2 + lift * 1.4, p.z - Math.cos(a) * 15); want.y = Math.max(want.y, ground(want.x, want.z) + 2.5);
         if (!flight.cam) flight.cam = eye.clone(); flight.cam.lerp(want, 1 - Math.exp(-dt * (1 + lift * 3))); eye.copy(flight.cam); dir = tmp.copy(p).setY(p.y + 2.4).sub(eye).normalize().clone(); if (flight.t >= 1) { land(); dir = trailView(P); }
     } else if (river.on) { dir = boatDir; const k = river.step(dt, t, eye, dir); ride = lerp(3, 16, k); const b = river.on; U.uBoat.value.set(b.x, b.z, b.h, clamp(Math.abs(b.v) / 3)); 
-    } else if (leg) { dir = soar(leg); ride = 7;
-    } else { dir = trailView(P); gait += Math.min(Math.abs(P - before), 0.01) * 900; if (!calm) { const m = clamp(Math.abs(P - before) / Math.max(dt, 0.001) * 60); eye.y += Math.sin(gait) * 0.045 * m; } }
+    } else if (game) { game.t += dt; dir = gameView(); ride = 6;
+    } else { dir = trailView(P); gait += Math.min(Math.abs(P - before), 0.01) * 900; if (!calm) { const m = clamp(Math.abs(P - before) / Math.max(dt, 0.001) * 60); eye.y += Math.sin(gait) * 0.014 * m; } }
     camera.position.copy(eye);
     shift += ((innerWidth <= 820 ? 0 : leg ? (HikeTour.STOPS[leg.i].id === "lake" ? 0 : -0.12) : current && current !== "center" ? 0.12 : 0) - shift) * (snap ? 1 : 1 - Math.exp(-dt * 2.5));
-    camera.setViewOffset(innerWidth, innerHeight, innerWidth * shift, 0, innerWidth, innerHeight);
+    rise += ((game ? (innerWidth <= 820 ? 0.17 : 0.11) : 0) - rise) * (snap ? 1 : 1 - Math.exp(-dt * 2.5)); camera.setViewOffset(innerWidth, innerHeight, innerWidth * shift, innerHeight * rise, innerWidth, innerHeight);
     mLook.lookAt(eye, tmp.copy(eye).add(dir), V(0, 1, 0)); qWant.setFromRotationMatrix(mLook);
-    if (!frame.q) frame.q = qWant.clone(); if (snap) frame.q.copy(qWant); else frame.q.slerp(qWant, 1 - Math.exp(-dt * (ride || (flight ? 5 : 3.2)))); snap = false;
+    if (!frame.q) frame.q = qWant.clone(); if (snap) frame.q.copy(qWant); else if (ride || flight) frame.q.slerp(qWant, 1 - Math.exp(-dt * (ride || 5))); else frame.q.rotateTowards(qWant, Math.min(0.5 * dt, frame.q.angleTo(qWant) * (1 - Math.exp(-dt * 3.2)))); snap = false;   // never turns faster than about 30 degrees a second
     camera.quaternion.copy(frame.q); if (Math.abs(yaw) + Math.abs(pitch) > 1e-4) { camera.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), yaw)); camera.rotateX(pitch); }
     lakeside.visible = Math.hypot(eye.x - LAKE.x, eye.z - LAKE.z) < 150;                        // skip small things too far away to see
     [...STOPS, summitCamp].forEach(c => { if (c.group) c.group.visible = c.pos.distanceTo(eye) < 130; });
-    setDay(day); rotor.rotation.y += dt * blades; tail.rotation.x += dt * blades * 1.4; if (!flight) { rotor.rotation.y -= dt * blades * (nearPad() ? 0 : 1); }
-    U.uAir.value = flight ? 0.8 : 1; U.uClear.value = 1 + 4.5 * (leg ? smooth(0, 0.6, leg.air) : 0);      // branches part for the tour camera
-    spin.forEach(f => f(t));
-    let fire = 0; { let b = null, bd = 60; [...STOPS, summitCamp, {fire: lantern}].forEach(s => { const d = s.fire.distanceTo(eye); if (d < bd) { bd = d; b = s; } }); if (b) { const k = smooth(0.5, 0.85, day); fire = smooth(26, 5, bd); U.uLamp.value.set(b.fire.x, b.fire.y, b.fire.z, (0.18 + 1.0 * k) * (0.9 + 0.1 * Math.sin(t * 11) * Math.sin(t * 7.3)) * smooth(60, 40, bd)); } else U.uLamp.value.w = 0; }
+    setDay(day); rotor.fly(!!flight);
+    U.uAir.value = flight ? 0.8 : 1;
+    {   // how much is rushing past the eye, from walking, paddling, turning or dragging; it brings on the haze and the motion blur
+        swing = snapped ? 0 : qWas.angleTo(camera.quaternion) / Math.max(dt, 0.001); qWas.copy(camera.quaternion); facingAhead = ride || flight ? 1 : lerp(1, 0.2, smooth(0.15, 0.7, frame.q.angleTo(qWant)));
+        const go = river.on ? 0.7 * clamp(Math.abs(river.on.v) / 1.8) : flight || game || tour || snapped ? 0 : clamp(Math.abs(P - before) / Math.max(dt, 0.001) / 0.0046); const want = Math.max(smooth(0.3, 0.95, go), game ? 0 : smooth(0.1, 0.45, swing)); U.uRush.value += (want - U.uRush.value) * (1 - Math.exp(-dt * (want > U.uRush.value ? 5 : 1.6)));
+    }
+    spin.forEach(f => f(t)); for (const id in games) if (games[id].group && (game ? game.id === id : games[id].group.parent.visible)) games[id].update(t, dt);
+    if (veilT > 0) { veilT -= dt; veil.style.opacity = smooth(0, 1.5, veilT); if (veilT <= 0) veil.width = veil.height = 1; }
+    let fire = 0; { let b = null, bd = 60; [...STOPS, summitCamp, {fire: lantern}].forEach(s => { const d = s.fire.distanceTo(eye); if (d < bd) { bd = d; b = s; } }); if (b) { const k = smooth(0.5, 0.85, day); fire = smooth(26, 5, bd); U.uLamp.value.set(b.fire.x, b.fire.y, b.fire.z, (0.18 + 1.0 * k) * (0.97 + 0.03 * Math.sin(t * 0.8)) * smooth(60, 40, bd)); } else U.uLamp.value.w = 0; }
     const show = flight ? 0 : smooth(0.955, 0.995, P); lineMat.uniforms.on.value = show;
     $("stars").classList.toggle("on", show > 0.9); if (show > 0.9) NODES.forEach(n => { tmp.copy(n.dir).multiplyScalar(2000).add(eye).project(camera); const x = (tmp.x + 1) / 2 * innerWidth, y = (1 - tmp.y) / 2 * innerHeight; n.el.style.transform = tmp.z < 1 ? `translate(${x}px,${y}px) translateY(-50%)` : "translate(-999px,0)"; });
     board(); drawProfile();
-    { camera.updateMatrixWorld(); const s = wild.update(t, dt, eye, camera, !flight && !tour && !body.classList.contains("intro") && !busy()); if (s && toastT < 4.5) spot(s); }
+    { camera.updateMatrixWorld(); const s = wild.update(t, dt, eye, camera, !flight && !tour && !game && !body.classList.contains("intro") && !busy()); if (s && toastT < 4.5) spot(s); }
     if (toastT > 0 && (toastT -= dt) <= 0) $("toast").hidden = true;
     if (hintT > 0 && (hintT -= dt) <= 0) $("hint").hidden = true;
     if ((soundTick += dt) > 0.4) { soundTick = 0; const rd = onBridgeNow(eye) || river.on ? 0 : Math.abs(eye.z - riverZ(eye.x)); HikeSound.update({day, river: Math.max(smooth(90, 8, rd), 0.35 * smooth(1.9, 1.1, shore(eye.x, eye.z))), heli: flight ? 1 : nearPad() ? 0.06 : 0, fire}); }
-    if (draw) { reflect(); renderer.render(scene, camera); }
+    if (draw) { reflect(); renderer.render(scene, camera); blend(dt); }
 }
 document.fonts.load('700 40px "National Park"').catch(() => {}).then(() => {
     [...STOPS, summitCamp].forEach(camp); launchSign(); tally(); resize(); frame(0.016);
     const b = $("start"); b.disabled = false; b.textContent = "Start the hike";
     $("tour-start").disabled = false; if (location.hash === "#tour") startTour(false);
     const jump = MENU.find(m => m.id === location.hash.slice(1)); if (jump) { begin(false); P = goal = jump.P; snap = true; }
-    window.hike = {go(p) { P = goal = p; walk = null; snap = true; yaw = yawT = pitch = pitchT = 0; }, begin, step: frame, takeOff, stops: MENU, launch, ashore, river, wild, startTour, endTour, tourAt(t) { if (!tour) startTour(false); tour.t = t; snap = true; }, get tour() { return tour; }, shoot(x, y, z, a, b, c) { camera.clearViewOffset(); camera.position.set(x, y, z); camera.lookAt(a, b, c); camera.updateMatrixWorld(); renderer.render(scene, camera); }, look(y, p = 0) { yaw = yawT = y; pitch = pitchT = p; }, stats: () => renderer.info.render, flightTo(k) { if (!flight) takeOff(); flight.t = k; }, manual: false};
+    window.hike = {go(p) { P = goal = p; walk = null; snap = true; yaw = yawT = pitch = pitchT = 0; }, begin, step: frame, takeOff, stops: MENU, launch, ashore, river, wild, games, startPlay, stopPlay, startTour, endTour, tourAt(t) { if (!tour) startTour(false); tour.t = t; }, get tour() { return tour; }, shoot(x, y, z, a, b, c) { camera.clearViewOffset(); camera.position.set(x, y, z); camera.lookAt(a, b, c); camera.updateMatrixWorld(); renderer.render(scene, camera); }, look(y, p = 0) { yaw = yawT = y; pitch = pitchT = p; }, stats: () => renderer.info.render, flightTo(k) { if (!flight) takeOff(); flight.t = k; }, manual: false};
     requestAnimationFrame(function tick(now) { requestAnimationFrame(tick); const dt = Math.min(0.05, (now - last) / 1000); last = now; if (!window.hike.manual && !document.hidden) {
         covered = overlay.classList.contains("open") ? covered + dt : 0; if (covered > 0.6) return;
         frame(dt); slow += (dt - slow) * 0.03;

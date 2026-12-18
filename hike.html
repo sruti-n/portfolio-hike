@@ -5,10 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Sruti Nallakukkala - The Hike</title>
 <link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="hike.css?v=5">
+<link rel="stylesheet" href="hike.css?v=6">
 </head>
 <body>
 <canvas id="world" aria-hidden="true"></canvas>
+<canvas id="veil" width="1" height="1" aria-hidden="true"></canvas>
 
 <header id="bar">
   <span id="bar-name">Sruti Nallakukkala</span>
@@ -35,12 +36,18 @@
 <div id="hint" hidden>Scroll to walk. Drag to look around.</div>
 <section id="camp" aria-live="polite" hidden>
   <h2></h2><p></p>
-  <div><button id="camp-open"></button><button id="camp-alt" hidden></button></div>
+  <div><button id="camp-play" hidden></button><button id="camp-open"></button><button id="camp-alt" hidden></button></div>
 </section>
 <button id="skip" hidden>Land now</button>
 <div id="paddles" role="group" aria-label="Boat controls" hidden>
   <button data-key="left">Left</button><button data-key="go">Paddle</button><button data-key="right">Right</button>
 </div>
+<section id="play" aria-label="Play with a project" hidden>
+  <h2 id="play-title" tabindex="-1"></h2>
+  <p id="play-say" role="status"></p>
+  <p id="play-stat" hidden></p>
+  <div id="play-controls"></div>
+</section>
 <section id="tour" aria-label="One-minute tour" hidden>
   <div id="tour-words" aria-live="polite"><h2 id="tour-title"></h2><p id="tour-line"></p></div>
   <div id="tour-controls"><button id="tour-pause">Pause</button><button id="tour-open">Look inside</button><button id="tour-leave">Leave the tour</button></div>
@@ -77,10 +84,11 @@
 <script src="content.js"></script>
 <script src="overlay.js"></script>
 <script src="lib/three.js"></script>
-<script src="hike-sound.js?v=5"></script>
-<script src="hike-river.js?v=5"></script>
-<script src="hike-wildlife.js?v=5"></script>
-<script src="hike-tour.js?v=5"></script>
-<script src="hike.js?v=5"></script>
+<script src="hike-sound.js?v=6"></script>
+<script src="hike-river.js?v=6"></script>
+<script src="hike-wildlife.js?v=6"></script>
+<script src="hike-tour.js?v=6"></script>
+<script src="hike-play.js?v=6"></script>
+<script src="hike.js?v=6"></script>
 </body>
 </html>

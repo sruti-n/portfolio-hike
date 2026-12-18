@@ -58,6 +58,8 @@ const HikeSound = (() => {
         paddle: () => splash(0.16, 650, 0.45),
         splash: () => splash(0.3, 1100, 0.6),
         heron: () => { const t = ctx.currentTime; for (let i = 0; i < 2; i++) wobble(tone(210, t + i * 0.45, 0.34, 0.05, 0.7, "sawtooth").gain, 48, 0.03); },
+        wood: () => { splash(0.22, 420, 0.07); tone(262, ctx.currentTime, 0.22, 0.03, 0.98); },
+        thud: () => splash(0.35, 170, 0.28),
         marmot: () => tone(3050, ctx.currentTime, 0.75, 0.04, 0.93),
         eagle: () => { const t = ctx.currentTime; [3000, 2850, 3250, 3050, 2800, 2600].forEach((f, i) => tone(f, t + i * 0.16, 0.13, 0.025, 0.8)); },
         owl: () => { const t = ctx.currentTime; [0, 0.28, 0.62, 0.86, 1.7, 1.98, 2.32, 2.6].forEach((d, i) => tone(i === 7 ? 400 : 350, t + d, i === 7 ? 0.7 : 0.2, 0.075, i === 7 ? 0.72 : 0.94)); },
