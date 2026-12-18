@@ -13,6 +13,7 @@
 <header id="bar">
   <span id="bar-name">Sruti Nallakukkala</span>
   <nav>
+    <button id="bar-tour">Tour</button>
     <button id="wild" aria-expanded="false" aria-controls="journal">Wildlife</button>
     <button id="sound" aria-pressed="false">Sound off</button>
     <a href="index.html">2D map</a>
@@ -25,6 +26,7 @@
   <p>A humanistic engineer, understanding how methods of creation impact functionality and human perception.</p>
   <div class="ways">
     <button id="start" disabled>Getting the trail ready</button>
+    <button id="tour-start" disabled>One-minute tour</button>
     <a href="resume.pdf" target="_blank">Resume</a>
     <a href="index.html">2D map</a>
   </div>
@@ -39,6 +41,11 @@
 <div id="paddles" role="group" aria-label="Boat controls" hidden>
   <button data-key="left">Left</button><button data-key="go">Paddle</button><button data-key="right">Right</button>
 </div>
+<section id="tour" aria-label="One-minute tour" hidden>
+  <div id="tour-words" aria-live="polite"><h2 id="tour-title"></h2><p id="tour-line"></p></div>
+  <div id="tour-controls"><button id="tour-pause">Pause</button><button id="tour-open">Look inside</button><button id="tour-leave">Leave the tour</button></div>
+  <div id="tour-steps"></div>
+</section>
 <div id="toast" role="status" hidden></div>
 <section id="journal" aria-label="Field journal" hidden>
   <header><h2>Field journal</h2><button id="journal-close">Close</button></header>
@@ -73,6 +80,7 @@
 <script src="hike-sound.js"></script>
 <script src="hike-river.js"></script>
 <script src="hike-wildlife.js"></script>
+<script src="hike-tour.js"></script>
 <script src="hike.js"></script>
 </body>
 </html>

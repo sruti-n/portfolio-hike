@@ -55,10 +55,10 @@ const fbm = (x, y) => noise(x, y) * 0.55 + noise(x * 2.1 + 7, y * 2.1) * 0.28 + 
 const U = {
     uSun: {value: V(0, 1, 0)}, uSunCol: {value: C(0)}, uAmb: {value: C(0)}, uFog: {value: C(0)}, uGlow: {value: C(0)},
     uZen: {value: C(0)}, uHor: {value: C(0)}, uDens: {value: 0.005}, uTime: {value: 0}, uNight: {value: 0},
-    uLamp: {value: new THREE.Vector4(0, 0, 0, 0)}, uAir: {value: 1}, uBoat: {value: new THREE.Vector4(0, 0, 0, 0)},
+    uLamp: {value: new THREE.Vector4(0, 0, 0, 0)}, uAir: {value: 1}, uBoat: {value: new THREE.Vector4(0, 0, 0, 0)}, uAurora: {value: 0}, uClear: {value: 1}, uLights: {value: null},
 };
 const AIR = `
-uniform vec3 uSun,uSunCol,uAmb,uFog,uGlow,uZen,uHor; uniform float uDens,uTime,uNight,uAir; uniform vec4 uLamp,uBoat;
+uniform vec3 uSun,uSunCol,uAmb,uFog,uGlow,uZen,uHor; uniform float uDens,uTime,uNight,uAir,uAurora,uClear; uniform vec4 uLamp,uBoat;
 float h2(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
 float fb(vec2 p){return n2(p)*.55+n2(p*2.1+7.)*.28+n2(p*4.3+3.)*.17;}
@@ -84,6 +84,7 @@ const DAY = [
     [0.89, "#172046", "#8a5573", "#4d3f66", "#3f4364", "#414468", "#8c5570", 0.0034, -0.12],
     [1.00, "#060a1c", "#1c2947", "#2a3a5e", "#25304d", "#141f35", "#1c2a48", 0.0030, -0.30],
 ].map(r => [r[0], ...r.slice(1, 7).map(C), r[7], r[8]]);
+const AURORA_TINT = C("#2f7a68");
 function setDay(d) {
     let i = 0; while (i < DAY.length - 2 && d > DAY[i + 1][0]) i++;
     const a = DAY[i], b = DAY[i + 1], t = clamp((d - a[0]) / (b[0] - a[0]));
@@ -91,7 +92,8 @@ function setDay(d) {
     U.uDens.value = lerp(a[7], b[7], t);
     const el = lerp(a[8], b[8], t), az = lerp(1.15, -1.75, smooth(0, 0.8, d));   // east, round the south, setting in the west
     U.uSun.value.set(Math.sin(az), el, Math.cos(az) * 0.8).normalize();
-    U.uNight.value = smooth(0.84, 1, d);
+    U.uNight.value = smooth(0.84, 1, d); U.uAurora.value = smooth(0.955, 1, d);
+    U.uAmb.value.lerp(AURORA_TINT, 0.16 * U.uAurora.value);
     body.classList.toggle("dark", d > 0.79);
 }
 
@@ -268,7 +270,7 @@ function plant(list, tex, {sway = 0.02, cut = 0.42, cols = 3, rows = 2} = {}) {
         void main(){vec2 c=vec2(mod(b.y,${cols}.),floor(b.y/${cols}.));float u=(b.z<0.?1.-uv.x:uv.x);
           vUv=vec2((c.x+.004+u*.992)/${cols}.,(${rows - 1}.-c.y+.004+uv.y*.992)/${rows}.);vec3 d=cameraPosition-a.xyz;d.y=0.;float L=length(d);d/=max(L,.01);vec3 r=vec3(d.z,0.,-d.x);
           vec3 w=a.xyz+r*position.x*a.w;w.y+=position.y*b.x;float s=uv.y*uv.y*b.x*${sway.toFixed(3)};
-          w.x+=sin(uTime*1.1+b.w+a.x*.1)*s;w.z+=cos(uTime*.8+b.w)*s*.6;vW=w;vT=t;vY=uv.y;vNear=smoothstep(.9,2.4,L);gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`, `
+          w.x+=sin(uTime*1.1+b.w+a.x*.1)*s;w.z+=cos(uTime*.8+b.w)*s*.6;vW=w;vT=t;vY=uv.y;vNear=smoothstep(.9,2.4,L/uClear);gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`, `
         uniform sampler2D map;varying vec2 vUv;varying vec3 vW,vT;varying float vY,vNear;
         void main(){vec4 x=texture2D(map,vUv);if(x.a<${cut}||vNear<.5)discard;vec3 c=x.rgb/x.a*vT;
           vec3 v=normalize(vW-cameraPosition);float back=pow(max(dot(v,uSun),0.),3.);
@@ -440,12 +442,28 @@ function reflect() {
 }
 
 // ---------------------------------------------------------------- sky, ridges and the volcano
+// The northern lights are painted onto a small canvas of their own each frame, then laid over the sky.
+// That keeps them cheap enough to show twice: once above the lake and once in its reflection.
+const aurora = (() => {
+    const rt = new THREE.WebGLRenderTarget(small ? 640 : 1024, small ? 192 : 288), sc = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat(`varying vec2 vU;void main(){vU=uv;gl_Position=vec4(position.xy,0.,1.);}`, `
+        varying vec2 vU;void main(){float az=(vU.x*2.-1.)*1.92,el=vU.y*1.25;vec3 d=vec3(sin(az)*cos(el),sin(el),cos(az)*cos(el));vec3 c=vec3(0.);float j=h2(gl_FragCoord.xy*.37);
+        for(int i=0;i<34;i++){float k=(float(i)+j)/34.;vec2 q=d.xz*(1.+k*1.25)/(d.y+.30);q*=1.12;
+            vec2 w=q+vec2(n2(q*.62+vec2(uTime*.030,3.)),n2(q*.8+vec2(7.,-uTime*.024)))*1.7;float r=1.-abs(n2(w*vec2(.42,1.15)+vec2(uTime*.012,0.))*2.-1.);
+            float curtain=pow(r,10.)*smoothstep(.12,.55,n2(q*.5+vec2(-uTime*.02,11.)));float ray=.30+1.1*pow(n2(vec2(w.x*8.+w.y*2.5,w.y*1.4+uTime*.12)),1.6);
+            vec3 hue=mix(vec3(.16,1.,.50),vec3(.08,.72,.72),smoothstep(.08,.40,k));hue=mix(hue,vec3(.62,.26,.92),smoothstep(.34,.85,k));
+            c+=hue*curtain*ray*smoothstep(0.,.07,k)*exp(-k*2.0);}
+        c*=.26*smoothstep(1.,.80,abs(vU.x*2.-1.))*smoothstep(1.,.72,vU.y);gl_FragColor=vec4(c/(1.+c*.35),1.);}`, {depthTest: false, depthWrite: false}));
+    m.frustumCulled = false; sc.add(m); U.uLights.value = rt.texture;
+    return () => { if (U.uAurora.value <= 0) return; renderer.setRenderTarget(rt); renderer.render(sc, cam); renderer.setRenderTarget(null); };
+})();
 const sky = new THREE.Mesh(new THREE.SphereGeometry(3000, 40, 24), mat(`varying vec3 vD;void main(){vD=normalize(position);gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.);}`, `
-    varying vec3 vD;void main(){vec3 d=normalize(vD);float y=max(d.y,0.);vec3 c=mix(uHor,uZen,pow(smoothstep(0.,.62,y),.62));
+    uniform sampler2D uLights;varying vec3 vD;void main(){vec3 d=normalize(vD);float y=max(d.y,0.);vec3 c=mix(uHor,uZen,pow(smoothstep(0.,.62,y),.62));
     float s=max(dot(d,uSun),0.);c+=uSunCol*(pow(s,9.)*.28+pow(s,700.)*1.3)*(1.-uNight);
     vec2 p=d.xz/(y+.13);float k=fb(p*vec2(.8,1.5)+uTime*.004)*.7+fb(p*3.1-uTime*.006)*.3;float cl=smoothstep(.47,.74,k)*smoothstep(.02,.16,y)*(1.-uNight*.93);
     vec3 cc=mix(uHor*.92+uSunCol*.16,uGlow,pow(s,3.)*.7);c=mix(c,cc,cl*.72);
-    float mw=fb(vec2(dot(d,normalize(vec3(.5,.2,.8)))*5.,d.y*4.+d.x*3.));float band=exp(-pow(dot(d,normalize(vec3(.62,.55,-.56)))*4.2,2.));c+=vec3(.20,.22,.34)*band*smoothstep(.3,.8,mw)*uNight;
+    float mw=fb(vec2(dot(d,normalize(vec3(.5,.2,.8)))*5.,d.y*4.+d.x*3.));float band=exp(-pow(dot(d,normalize(vec3(.62,.55,-.56)))*4.2,2.));c+=vec3(.20,.22,.34)*band*smoothstep(.3,.8,mw)*uNight*(1.-uAurora*.7);
+    if(uAurora>0.&&d.y>.0){float a=atan(d.x*.0847+d.z*.9964,d.x*.9964-d.z*.0847)/1.92;if(abs(a)<1.)c+=texture2D(uLights,vec2(a*.5+.5,asin(d.y)/1.25)).rgb*uAurora*smoothstep(.0,.10,d.y);}
     gl_FragColor=vec4(mix(uFog,c,smoothstep(-.02,.07,d.y)),1.);}`, {side: THREE.BackSide, depthWrite: false}));
 sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
 
@@ -470,7 +488,7 @@ sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
         float top=.93*exp(-pow(r*2.15,1.12)*1.35);top=min(top,.83+.02*n2(vec2(x*60.,1.)));top+=(fb(vec2(x*16.,2.))-.5)*.10*smoothstep(0.,.3,r);if(y>top)discard;
         float rid=fb(vec2(x*20.+(y-.5)*x*14.,y*3.2));float lit=smoothstep(.35,.65,rid+x*(uSun.z>0.?.7:-.7)*.5);
         vec3 snow=mix(vec3(.50,.60,.74),vec3(1.,.985,.96),lit);vec3 rock=mix(vec3(.28,.33,.40),vec3(.42,.45,.48),lit);
-        float s=smoothstep(.30,.50,y+(rid-.5)*.42);vec3 c=mix(rock,snow,s)*(uAmb*1.0+uSunCol*(.16+.46*lit))*(1.+1.5*uNight);
+        float s=smoothstep(.30,.50,y+(rid-.5)*.42);vec3 c=mix(rock,snow,s)*(uAmb*1.0+uSunCol*(.16+.46*lit))*(1.+1.5*uNight)+vec3(.02,.17,.11)*uAurora*s*(.35+.65*lit);
         float h=.30+.70*smoothstep(.62,.12,y);gl_FragColor=vec4(mix(c,mix(uFog,uHor,.6),h*.8),smoothstep(.10,.34,y));}`, {transparent: true, depthWrite: false}));
     m.position.set(1750, 215, -420); m.lookAt(0, 215, -120); m.renderOrder = -9; m.frustumCulled = false; scene.add(m);
 }
@@ -712,7 +730,7 @@ function walkTo(p) { if (flight || river.on) return; const far = Math.abs(p - P)
 let snap = true;
 function look(id) { opened = true; openOverlay(id); $("overlay-back").focus({preventScroll: true}); }
 const busy = () => overlay.classList.contains("open") || lightbox.classList.contains("open");
-function push(d) { if (body.classList.contains("intro") || flight || busy()) return; if (river.on) { river.paddle(d * 26); yawT *= 0.9; pitchT *= 0.9; return; } walk = null; goal = clamp(goal + d); yawT *= 0.96; pitchT *= 0.96; $("hint").hidden = true; }
+function push(d) { if (body.classList.contains("intro") || flight || tour || busy()) return; if (river.on) { river.paddle(d * 26); yawT *= 0.9; pitchT *= 0.9; return; } walk = null; goal = clamp(goal + d); yawT *= 0.96; pitchT *= 0.96; $("hint").hidden = true; }
 addEventListener("wheel", e => push(clamp(e.deltaY * (e.deltaMode ? 24 : 1), -160, 160) * 0.00012), {passive: true});
 let drag = null;
 canvas.addEventListener("pointerdown", e => { drag = {x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, touch: e.pointerType === "touch"}; canvas.setPointerCapture(e.pointerId); });
@@ -722,13 +740,14 @@ canvas.addEventListener("pointermove", e => {
 });
 const ray = new THREE.Raycaster();
 canvas.addEventListener("pointerup", e => {
-    const d = drag; drag = null; if (!d || Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 6 || body.classList.contains("intro") || flight || river.on) return;
+    const d = drag; drag = null; if (!d || Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 6 || body.classList.contains("intro") || flight || tour || river.on) return;
     ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera); ray.far = 40;
     const hit = ray.intersectObjects(clickable, false)[0]; if (!hit) return; if (hit.object.userData.boat) { if (nearLaunch()) launch(hit.object.userData.boat); else walkTo(launchP); } else if (hit.object.userData.heli) { if (nearPad()) takeOff(); } else if (current === hit.object.userData.stop.id) look(current); else walkTo(MENU.find(m => m.id === hit.object.userData.stop.id).P);
 });
 canvas.addEventListener("pointercancel", () => { drag = null; });
 addEventListener("keydown", e => {
     if (e.key === "Escape" && overlay.classList.contains("open") && !lightbox.classList.contains("open")) { $("overlay-back").click(); return; }
+    if (tour && !busy() && $("journal").hidden) { const i = HikeTour.at(tour.t, tourPlaces, 0).i, n = HikeTour.STOPS.length - 1; if (e.key === "Escape") endTour(false); else if (e.key === "ArrowRight") tourTo(Math.min(n, i + 1)); else if (e.key === "ArrowLeft") tourTo(Math.max(0, i - 1)); else if (e.key === " " && e.target.tagName !== "BUTTON") pauseTour(); else return; e.preventDefault(); return; }
     if (river.on && !busy()) { const k = BOATKEYS[e.key]; if (k) { e.preventDefault(); river.keys[k] = 1; $("hint").hidden = true; return; } if (e.key === "Escape" && $("journal").hidden) { ashore(); return; } }
     if (e.key === "Escape" && !$("journal").hidden) { journal(false); return; }
     const k = {ArrowUp: 1, w: 1, PageDown: 5, ArrowDown: -1, s: -1, PageUp: -5}[e.key]; if (k && !busy()) { e.preventDefault(); push(k * 0.0045); }
@@ -748,16 +767,54 @@ function tally() {
 }
 function journal(open) { $("journal").hidden = !open; $("wild").setAttribute("aria-expanded", open); if (open) { $("toast").hidden = true; $("journal-close").focus({preventScroll: true}); } else $("wild").focus({preventScroll: true}); }
 $("wild").onclick = () => journal($("journal").hidden); $("journal-close").onclick = () => journal(false);
-$("overlay-back").addEventListener("click", () => { opened = false; const b = $("camp").hidden ? null : $("camp-open"); if (b) setTimeout(() => b.focus({preventScroll: true}), 30); });
+$("overlay-back").addEventListener("click", () => { opened = false; const b = tour ? $("tour-open") : $("camp").hidden ? null : $("camp-open"); if (b) setTimeout(() => b.focus({preventScroll: true}), 30); });
 
 const nearPad = () => Math.abs(P - (padF - 0.008 * K) * WALK_END) < 0.02;
 function takeOff() { $("camp").hidden = true; current = null; flight = {t: 0, time: 34}; walk = null; prof.hidden = true; $("skip").textContent = "Land now"; $("skip").hidden = false; }
 function land() { flight = null; prof.hidden = false; $("skip").hidden = true; P = goal = summitP; snap = true; heli.position.set(21, ground(21, -230), -230); heli.rotation.set(0, 0.6, 0); yawT = pitchT = 0; }
 $("skip").onclick = () => river.on ? ashore() : land();
 
+// ---------------------------------------------------------------- the one-minute tour (its words and timing are in hike-tour.js)
+let tour = null;
+const tourPlaces = HikeTour.STOPS.map(s => s.id === "lake" ? 1 : MENU.find(m => m.id === s.id).P);
+HikeTour.STOPS.forEach((s, i) => { const b = document.createElement("button"); b.setAttribute("aria-label", s.title ? "Go to the lake" : `Go to ${title(s.id)}`); b.innerHTML = "<i></i>"; b.onclick = () => tourTo(i); $("tour-steps").append(b); s.el = b; });
+function startTour(sound) {
+    if (flight) land(); if (river.on) ashore(); if (!$("journal").hidden) $("journal").hidden = true;
+    body.classList.remove("intro"); body.classList.add("touring"); walk = null; current = null; $("camp").hidden = $("hint").hidden = $("toast").hidden = prof.hidden = true; toastT = hintT = 0;
+    P = goal = 0; snap = true; leg0 = null; yaw = pitch = yawT = pitchT = 0; tour = {t: 0, paused: false, shown: -1}; $("tour").hidden = false; $("tour-words").className = ""; $("tour-pause").textContent = "Pause"; if (sound) setSound(true); $("tour-pause").focus({preventScroll: true});
+}
+function endTour(done) { if (!tour) return; tour = null; canvas.style.opacity = ""; body.classList.remove("touring"); $("tour").hidden = true; prof.hidden = false; placeMenu(); goal = P; yawT = pitchT = 0; if (done) tell("Pick a star, or use the trail to visit any stop."); }
+function pauseTour(v = !tour.paused) { tour.paused = v; $("tour-pause").textContent = v ? "Play" : "Pause"; }
+function tourTo(i) { if (!tour) return; tour.t = HikeTour.STOPS[i].arrive - 0.05; snap = true; yawT = pitchT = 0; }
+function tourStep(dt) {
+    if (!tour.paused && !busy() && $("journal").hidden) tour.t += dt; if (tour.t >= HikeTour.total) { endTour(true); return null; }
+    const v = HikeTour.at(tour.t, tourPlaces, 0), s = HikeTour.STOPS[v.i];
+    if (tour.shown !== v.i && v.read) { tour.shown = v.i; $("tour-title").textContent = s.title || title(s.id); $("tour-line").textContent = s.line; $("tour-open").hidden = s.id === "lake"; $("tour-open").onclick = () => look(s.id); }
+    $("tour-words").className = v.read && tour.shown === v.i ? "on" : "";
+    HikeTour.STOPS.forEach((q, i) => { q.el.firstChild.style.transform = `scaleX(${clamp((tour.t - q.from) / (q.leave - q.from))})`; i === v.i ? q.el.setAttribute("aria-current", "step") : q.el.removeAttribute("aria-current"); });
+    if (calm) {                                               // reduced motion: fade between stops, no flying
+        const cut = v.k < 1; canvas.style.opacity = cut ? Math.abs(v.k * 2 - 1) : ""; const there = !cut || v.k > 0.5; v.P = there ? tourPlaces[v.i] : v.i ? tourPlaces[v.i - 1] : 0; v.air = 0; if (there !== tour.there) { tour.there = there; snap = true; }
+    }
+    return v;
+}
+// Between stops the camera rises off the path and turns in one slow sweep, from the last view to the next.
+const avg = V(), ahead = V(), facing = d => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(V(), d, V(0, 1, 0))), qLeg = new THREE.Quaternion();
+let leg0 = null;
+function soar(v) {
+    if (v.k >= 1) { leg0 = null; return trailView(v.P); }
+    if (!leg0 || leg0.i !== v.i) leg0 = {i: v.i, a: facing(trailView(v.i ? tourPlaces[v.i - 1] + HikeTour.DRIFT : 0)), b: facing(trailView(tourPlaces[v.i]))};
+    const f = clamp(v.P / WALK_END), w = 0.014 * K * v.air, up = (4 + Math.min(11, v.span / WALK_END * 1000 * 0.06)) * v.air, near = clamp(v.P / WALK_END);
+    eye.copy(at(near)); eye.y += 1.95; if (!onBridgeNow(eye)) eye.y = Math.max(eye.y, ground(eye.x, eye.z) + 1.7);
+    avg.set(0, 0, 0); ahead.set(0, 0, 0); for (let i = -3; i <= 3; i++) { avg.add(at(f + w * i / 3)); ahead.add(at(f + (0.06 + 0.04 * i / 3) * K)); } avg.divideScalar(7); ahead.divideScalar(7);
+    const floor = onBridgeNow(avg) ? DECK + 1.9 : ground(avg.x, avg.z) + 2; avg.y = Math.max(avg.y + 1.95 + up, floor + up * 0.8); eye.lerp(avg, smooth(0, 0.3, v.air));
+    const turn = v.k * v.k * (3 - 2 * v.k); qLeg.copy(leg0.a).slerp(leg0.b, turn); ahead.y += 1.5; ahead.sub(eye); if (ahead.lengthSq() > 9) { ahead.normalize(); const agree = ahead.dot(tmp.set(0, 0, -1).applyQuaternion(qLeg)); qLeg.slerp(facing(ahead), 0.42 * v.air * smooth(-0.1, 0.8, agree)); }   // glance where the trail goes, unless that means looking back
+    return V(0, 0, -1).applyQuaternion(qLeg);
+}
+$("tour-start").onclick = () => startTour(true); $("bar-tour").onclick = () => startTour(false); $("tour-pause").onclick = () => pauseTour(); $("tour-leave").onclick = () => endTour(false);
+
 // ---------------------------------------------------------------- campsite board and elevation profile
 function board() {
-    let id = null; if (!flight && !river.on && !body.classList.contains("intro")) { for (const s of STOPS) if (P > s.P - 0.012 && P < s.P + 0.022) id = s.id; if (!id && nearPad()) id = "heli"; if (nearLaunch()) id = "river"; if (P > summitP - 0.012 && P < summitP + 0.016) id = "center"; }
+    let id = null; if (!flight && !river.on && !tour && !body.classList.contains("intro")) { for (const s of STOPS) if (P > s.P - 0.012 && P < s.P + 0.022) id = s.id; if (!id && nearPad()) id = "heli"; if (nearLaunch()) id = "river"; if (P > summitP - 0.012 && P < summitP + 0.016) id = "center"; }
     if (id === current) return; current = id; if (id) $("hint").hidden = true; const c = $("camp"); c.hidden = !id; if (!id) return;
     const [h, p] = [c.querySelector("h2"), c.querySelector("p")], open = $("camp-open"), alt = $("camp-alt"); alt.hidden = true;
     if (id === "river") { h.textContent = "River launch"; p.textContent = "Take a boat out and see who lives along the water. You'll come back to this spot."; open.textContent = "Take the canoe"; open.onclick = () => launch("canoe"); alt.hidden = false; alt.textContent = "Take the kayak"; alt.onclick = () => launch("kayak"); return; }
@@ -802,6 +859,7 @@ let last = 0, clock = 0, soundTick = 0, shift = 0; const boatDir = V();
 function frame(dt, draw = true) {
     clock += dt; U.uTime.value = calm ? 3 : clock; const t = U.uTime.value;
     if (walk) { walk.t += dt / walk.time; const k = clamp(walk.t); P = goal = lerp(walk.from, walk.to, k * k * (3 - 2 * k)); if (k >= 1) walk = null; $("hint").hidden = $("hint").hidden || P > 0.03; }
+    const leg = tour ? tourStep(dt) : null; if (leg) { P = goal = leg.P; if (!drag) { yawT *= Math.exp(-dt * 1.2); pitchT *= Math.exp(-dt * 1.2); } }
     const before = P; P += (goal - P) * (1 - Math.exp(-dt * 5)); if (Math.abs(goal - P) < 1e-5) P = goal;
     let day = dayAt(P), blades = 1.2;
     yaw += (yawT - yaw) * (1 - Math.exp(-dt * 9)); pitch += (pitchT - pitch) * (1 - Math.exp(-dt * 9));
@@ -813,9 +871,10 @@ function frame(dt, draw = true) {
         const a = heli.rotation.y + 0.55 * Math.sin(k * 5), lift = smooth(0, 0.08, k); want.set(p.x - Math.sin(a) * 15, p.y + 4.2 + lift * 1.4, p.z - Math.cos(a) * 15); want.y = Math.max(want.y, ground(want.x, want.z) + 2.5);
         if (!flight.cam) flight.cam = eye.clone(); flight.cam.lerp(want, 1 - Math.exp(-dt * (1 + lift * 3))); eye.copy(flight.cam); dir = tmp.copy(p).setY(p.y + 2.4).sub(eye).normalize().clone(); if (flight.t >= 1) { land(); dir = trailView(P); }
     } else if (river.on) { dir = boatDir; const k = river.step(dt, t, eye, dir); ride = lerp(3, 16, k); const b = river.on; U.uBoat.value.set(b.x, b.z, b.h, clamp(Math.abs(b.v) / 3)); 
+    } else if (leg) { dir = soar(leg); ride = 7;
     } else { dir = trailView(P); gait += Math.min(Math.abs(P - before), 0.01) * 900; if (!calm) { const m = clamp(Math.abs(P - before) / Math.max(dt, 0.001) * 60); eye.y += Math.sin(gait) * 0.045 * m; } }
     camera.position.copy(eye);
-    shift += ((current && current !== "center" && innerWidth > 820 ? 0.12 : 0) - shift) * (snap ? 1 : 1 - Math.exp(-dt * 2.5));
+    shift += ((innerWidth <= 820 ? 0 : leg ? (HikeTour.STOPS[leg.i].id === "lake" ? 0 : -0.12) : current && current !== "center" ? 0.12 : 0) - shift) * (snap ? 1 : 1 - Math.exp(-dt * 2.5));
     camera.setViewOffset(innerWidth, innerHeight, innerWidth * shift, 0, innerWidth, innerHeight);
     mLook.lookAt(eye, tmp.copy(eye).add(dir), V(0, 1, 0)); qWant.setFromRotationMatrix(mLook);
     if (!frame.q) frame.q = qWant.clone(); if (snap) frame.q.copy(qWant); else frame.q.slerp(qWant, 1 - Math.exp(-dt * (ride || (flight ? 5 : 3.2)))); snap = false;
@@ -823,23 +882,24 @@ function frame(dt, draw = true) {
     lakeside.visible = Math.hypot(eye.x - LAKE.x, eye.z - LAKE.z) < 150;                        // skip small things too far away to see
     [...STOPS, summitCamp].forEach(c => { if (c.group) c.group.visible = c.pos.distanceTo(eye) < 130; });
     setDay(day); rotor.rotation.y += dt * blades; tail.rotation.x += dt * blades * 1.4; if (!flight) { rotor.rotation.y -= dt * blades * (nearPad() ? 0 : 1); }
-    U.uAir.value = flight ? 0.8 : 1;
+    U.uAir.value = flight ? 0.8 : 1; U.uClear.value = 1 + 4.5 * (leg ? smooth(0, 0.6, leg.air) : 0);      // branches part for the tour camera
     spin.forEach(f => f(t));
     let fire = 0; { let b = null, bd = 60; [...STOPS, summitCamp, {fire: lantern}].forEach(s => { const d = s.fire.distanceTo(eye); if (d < bd) { bd = d; b = s; } }); if (b) { const k = smooth(0.5, 0.85, day); fire = smooth(26, 5, bd); U.uLamp.value.set(b.fire.x, b.fire.y, b.fire.z, (0.18 + 1.0 * k) * (0.9 + 0.1 * Math.sin(t * 11) * Math.sin(t * 7.3)) * smooth(60, 40, bd)); } else U.uLamp.value.w = 0; }
     const show = flight ? 0 : smooth(0.955, 0.995, P); lineMat.uniforms.on.value = show;
     $("stars").classList.toggle("on", show > 0.9); if (show > 0.9) NODES.forEach(n => { tmp.copy(n.dir).multiplyScalar(2000).add(eye).project(camera); const x = (tmp.x + 1) / 2 * innerWidth, y = (1 - tmp.y) / 2 * innerHeight; n.el.style.transform = tmp.z < 1 ? `translate(${x}px,${y}px) translateY(-50%)` : "translate(-999px,0)"; });
     board(); drawProfile();
-    { camera.updateMatrixWorld(); const s = wild.update(t, dt, eye, camera, !flight && !body.classList.contains("intro") && !busy()); if (s && toastT < 4.5) spot(s); }
+    { camera.updateMatrixWorld(); const s = wild.update(t, dt, eye, camera, !flight && !tour && !body.classList.contains("intro") && !busy()); if (s && toastT < 4.5) spot(s); }
     if (toastT > 0 && (toastT -= dt) <= 0) $("toast").hidden = true;
     if (hintT > 0 && (hintT -= dt) <= 0) $("hint").hidden = true;
     if ((soundTick += dt) > 0.4) { soundTick = 0; const rd = onBridgeNow(eye) || river.on ? 0 : Math.abs(eye.z - riverZ(eye.x)); HikeSound.update({day, river: Math.max(smooth(90, 8, rd), 0.35 * smooth(1.9, 1.1, shore(eye.x, eye.z))), heli: flight ? 1 : nearPad() ? 0.06 : 0, fire}); }
-    if (draw) { reflect(); renderer.render(scene, camera); }
+    if (draw) { aurora(); reflect(); renderer.render(scene, camera); }
 }
 document.fonts.load('700 40px "National Park"').catch(() => {}).then(() => {
     [...STOPS, summitCamp].forEach(camp); launchSign(); tally(); resize(); frame(0.016);
     const b = $("start"); b.disabled = false; b.textContent = "Start the hike";
+    $("tour-start").disabled = false; if (location.hash === "#tour") startTour(false);
     const jump = MENU.find(m => m.id === location.hash.slice(1)); if (jump) { begin(false); P = goal = jump.P; snap = true; }
-    window.hike = {go(p) { P = goal = p; walk = null; snap = true; yaw = yawT = pitch = pitchT = 0; }, begin, step: frame, takeOff, stops: MENU, launch, ashore, river, wild, shoot(x, y, z, a, b, c) { camera.clearViewOffset(); camera.position.set(x, y, z); camera.lookAt(a, b, c); camera.updateMatrixWorld(); renderer.render(scene, camera); }, look(y, p = 0) { yaw = yawT = y; pitch = pitchT = p; }, stats: () => renderer.info.render, flightTo(k) { if (!flight) takeOff(); flight.t = k; }, manual: false};
+    window.hike = {go(p) { P = goal = p; walk = null; snap = true; yaw = yawT = pitch = pitchT = 0; }, begin, step: frame, takeOff, stops: MENU, launch, ashore, river, wild, startTour, endTour, tourAt(t) { if (!tour) startTour(false); tour.t = t; snap = true; }, get tour() { return tour; }, shoot(x, y, z, a, b, c) { camera.clearViewOffset(); camera.position.set(x, y, z); camera.lookAt(a, b, c); camera.updateMatrixWorld(); renderer.render(scene, camera); }, look(y, p = 0) { yaw = yawT = y; pitch = pitchT = p; }, stats: () => renderer.info.render, flightTo(k) { if (!flight) takeOff(); flight.t = k; }, manual: false};
     requestAnimationFrame(function tick(now) { requestAnimationFrame(tick); const dt = Math.min(0.05, (now - last) / 1000); last = now; if (!window.hike.manual && !document.hidden) {
         covered = overlay.classList.contains("open") ? covered + dt : 0; if (covered > 0.6) return;
         frame(dt); slow += (dt - slow) * 0.03;
