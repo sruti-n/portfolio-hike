@@ -55,17 +55,17 @@ const fbm = (x, y) => noise(x, y) * 0.55 + noise(x * 2.1 + 7, y * 2.1) * 0.28 + 
 const U = {
     uSun: {value: V(0, 1, 0)}, uSunCol: {value: C(0)}, uAmb: {value: C(0)}, uFog: {value: C(0)}, uGlow: {value: C(0)},
     uZen: {value: C(0)}, uHor: {value: C(0)}, uDens: {value: 0.005}, uTime: {value: 0}, uNight: {value: 0},
-    uLamp: {value: new THREE.Vector4(0, 0, 0, 0)}, uAir: {value: 1}, uClear: {value: 1}, uMist: {value: 0}, uRush: {value: 0}, uBoat: {value: new THREE.Vector4(0, 0, 0, 0)},
+    uLamp: {value: new THREE.Vector4(0, 0, 0, 0)}, uAir: {value: 1}, uMist: {value: 0}, uRush: {value: 0}, uBoat: {value: new THREE.Vector4(0, 0, 0, 0)},
 };
 const AIR = `
-uniform vec3 uSun,uSunCol,uAmb,uFog,uGlow,uZen,uHor; uniform float uDens,uTime,uNight,uAir,uRush,uClear,uMist; uniform vec4 uLamp,uBoat;
+uniform vec3 uSun,uSunCol,uAmb,uFog,uGlow,uZen,uHor; uniform float uDens,uTime,uNight,uAir,uRush,uMist; uniform vec4 uLamp,uBoat;
 float h2(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
 float fb(vec2 p){return n2(p)*.55+n2(p*2.1+7.)*.28+n2(p*4.3+3.)*.17;}
 vec3 lampAt(vec3 w){vec3 d=w-uLamp.xyz;return vec3(1.,.52,.2)*uLamp.w/(1.+dot(d,d)*.07);}
 vec3 air(vec3 c,vec3 w){vec3 d=w-cameraPosition;float L=length(d);d/=L;
   float low=exp(-max(w.y-3.,0.)*.045);float f=(1.-exp(-L*uDens*(.4+1.2*low)))*uAir;
-  f=max(f,max(uRush*.42,uMist));return mix(c,mix(uFog,uGlow,pow(max(dot(d,uSun),0.),5.)*.75),clamp(f,0.,1.));}
+  f=max(f,max(uRush*.42,1.-exp(-L*uMist*uMist*.45)));return mix(c,mix(uFog,uGlow,pow(max(dot(d,uSun),0.),5.)*.75),clamp(f,0.,1.));}
 `;
 const mat = (vertexShader, fragmentShader, extra = {}) => {
     const {uniforms = {}, ...rest} = extra;
@@ -268,7 +268,7 @@ function plant(list, tex, {sway = 0.02, cut = 0.42, cols = 3, rows = 2} = {}) {
         void main(){vec2 c=vec2(mod(b.y,${cols}.),floor(b.y/${cols}.));float u=(b.z<0.?1.-uv.x:uv.x);
           vUv=vec2((c.x+.004+u*.992)/${cols}.,(${rows - 1}.-c.y+.004+uv.y*.992)/${rows}.);vec3 d=cameraPosition-a.xyz;d.y=0.;float L=length(d);d/=max(L,.01);vec3 r=vec3(d.z,0.,-d.x);
           vec3 w=a.xyz+r*position.x*a.w;w.y+=position.y*b.x;float s=uv.y*uv.y*b.x*${sway.toFixed(3)};
-          w.x+=sin(uTime*1.1+b.w+a.x*.1)*s;w.z+=cos(uTime*.8+b.w)*s*.6;vW=w;vT=t;vY=uv.y;vNear=smoothstep(.9,2.4,L/uClear);gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`, `
+          w.x+=sin(uTime*1.1+b.w+a.x*.1)*s;w.z+=cos(uTime*.8+b.w)*s*.6;vW=w;vT=t;vY=uv.y;vNear=smoothstep(.9,2.4,L);gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`, `
         uniform sampler2D map;varying vec2 vUv;varying vec3 vW,vT;varying float vY,vNear;
         void main(){vec4 x=texture2D(map,vUv);if(x.a<${cut}||vNear<.5)discard;vec3 c=x.rgb/x.a*vT;
           vec3 v=normalize(vW-cameraPosition);float back=pow(max(dot(v,uSun),0.),3.);
@@ -448,7 +448,7 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(3000, 40, 24), mat(`varying 
     vec2 p=d.xz/(y+.13);float k=fb(p*vec2(.8,1.5)+uTime*.004)*.7+fb(p*3.1-uTime*.006)*.3;float cl=smoothstep(.47,.74,k)*smoothstep(.02,.16,y)*(1.-uNight*.93);
     vec3 cc=mix(uHor*.92+uSunCol*.16,uGlow,pow(s,3.)*.7);c=mix(c,cc,cl*.72);
     float mw=fb(vec2(dot(d,normalize(vec3(.5,.2,.8)))*5.,d.y*4.+d.x*3.));float band=exp(-pow(dot(d,normalize(vec3(.62,.55,-.56)))*4.2,2.));c+=vec3(.20,.22,.34)*band*smoothstep(.3,.8,mw)*uNight;
-    gl_FragColor=vec4(mix(uFog,c,smoothstep(-.02,.07,d.y)),1.);}`, {side: THREE.BackSide, depthWrite: false}));
+    gl_FragColor=vec4(mix(uFog,c,smoothstep(-.02,.07,d.y)*(1.-smoothstep(.1,.7,uMist))),1.);}`, {side: THREE.BackSide, depthWrite: false}));
 sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
 
 [[560, 34, 40, 0.42], [800, 62, 60, 0.60], [1120, 96, 88, 0.74], [1500, 128, 120, 0.85]].forEach(([r, base, amp, haze], i) => {
@@ -463,7 +463,7 @@ sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
     const m = new THREE.Mesh(g, mat(`varying vec3 vW;void main(){vW=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`, `
         varying vec3 vW;void main(){vec3 c=vec3(.14,.23,.22)*(uAmb*1.1+uSunCol*.25);vec3 d=normalize(vW-cameraPosition);
         vec3 f=mix(mix(uFog,uZen,.22),uGlow,pow(max(dot(d,uSun),0.),4.)*.7);float low=smoothstep(${(base + amp).toFixed(1)},-10.,vW.y);
-        gl_FragColor=vec4(mix(c,f,clamp(${haze.toFixed(2)}+low*.4,0.,1.)),1.);}`, {side: THREE.DoubleSide, depthWrite: false}));
+        gl_FragColor=vec4(mix(c,f,clamp(${haze.toFixed(2)}+low*.4+smoothstep(.1,.7,uMist),0.,1.)),1.);}`, {side: THREE.DoubleSide, depthWrite: false}));
     m.renderOrder = -5 - i; m.frustumCulled = false; scene.add(m);
 });
 {   // a Rainier-sized volcano off to the east
@@ -473,7 +473,7 @@ sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
         float rid=fb(vec2(x*20.+(y-.5)*x*14.,y*3.2));float lit=smoothstep(.35,.65,rid+x*(uSun.z>0.?.7:-.7)*.5);
         vec3 snow=mix(vec3(.50,.60,.74),vec3(1.,.985,.96),lit);vec3 rock=mix(vec3(.28,.33,.40),vec3(.42,.45,.48),lit);
         float s=smoothstep(.30,.50,y+(rid-.5)*.42);vec3 c=mix(rock,snow,s)*(uAmb*1.0+uSunCol*(.16+.46*lit))*(1.+1.5*uNight);
-        float h=.30+.70*smoothstep(.62,.12,y);gl_FragColor=vec4(mix(c,mix(uFog,uHor,.6),h*.8),smoothstep(.10,.34,y));}`, {transparent: true, depthWrite: false}));
+        float h=.30+.70*smoothstep(.62,.12,y);gl_FragColor=vec4(mix(c,mix(uFog,uHor,.6),h*.8),smoothstep(.10,.34,y)*(1.-smoothstep(.1,.6,uMist)));}`, {transparent: true, depthWrite: false}));
     m.position.set(1750, 215, -420); m.lookAt(0, 215, -120); m.renderOrder = -9; m.frustumCulled = false; scene.add(m);
 }
 // stars
@@ -658,13 +658,14 @@ const dayAt = p => { let i = 0; while (i < marks.length - 2 && p > marks[i + 1][
 const MENU = [{label: "Trailhead", P: 0}, ...STOPS.slice(0, 3).map(s => ({label: title(s.id), P: s.P, id: s.id})), {label: "River", P: launchP, id: "river"}, ...STOPS.slice(3).map(s => ({label: title(s.id), P: s.P, id: s.id})), {label: "Helicopter", P: (padF - 0.008 * K) * WALK_END}, {label: title("center"), P: summitP, id: "center"}, {label: "Lake", P: 1}];
 
 const eye = V(), want = V(), tmp = V(), qWant = new THREE.Quaternion(), mLook = new THREE.Matrix4();
+let ahead = 1;                                                // 0 looks straight down the trail, 1 lets the view turn to the camps
 function trailView(p) {
     const f = clamp(p / WALK_END); eye.copy(at(f)); eye.y += 1.95;
     if (!onBridgeNow(eye)) eye.y = Math.max(eye.y, ground(eye.x, eye.z) + 1.7);
     const a = at(f + 0.016 * K), b = at(f + 0.03 * K); want.copy(a).lerp(b, 0.5); want.y += 1.9;
     { const k = smooth(1, 0.3, Math.abs(f - topF) / (0.028 * K)); if (k > 0) want.lerp(eye.clone().addScaledVector(V(-0.42, -0.11, 0.86), 14), k); }
     { const k = smooth(0.955, 0.995, f); if (k > 0) want.lerp(eye.clone().addScaledVector(V(1, -0.05, -0.085), 14), k); }
-    const dir = want.sub(eye).normalize(), gaze = 1 - 0.92 * U.uRush.value;        // glance at things beside the trail, unless hurrying past
+    const dir = want.sub(eye).normalize(), gaze = (1 - 0.92 * U.uRush.value) * ahead;        // glance at things beside the trail, unless hurrying past
     for (const s of STOPS) {
         const d = (f - s.f) / (0.026 * K), k = gaze * 0.78 * smooth(1, 0.25, Math.abs(d + 0.28));
         if (k > 0) { tmp.copy(s.pos).setY(s.pos.y + 1.5).sub(eye).normalize(); dir.lerp(tmp, k).normalize(); }
@@ -682,21 +683,27 @@ function launch(kind) { $("camp").hidden = true; current = null; walk = null; ri
 function ashore() { river.leave(); body.classList.remove("boating"); prof.hidden = false; $("skip").hidden = $("paddles").hidden = true; $("hint").hidden = true; P = goal = launchP; snap = true; yaw = pitch = yawT = pitchT = 0; U.uBoat.value.w = 0; }
 const coarse = matchMedia("(pointer: coarse)").matches; let hintT = 0;
 function tell(s) { $("hint").textContent = s; $("hint").hidden = false; hintT = 7; }
-// Longer trips rise over the forest, cross above the treetops and come down at the next stop.
-// Rushing between the trunks made light and dark flicker; from up here the view changes slowly.
-let trip = null; const facing = d => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(V(), d, V(0, 1, 0)));
-function plan(a, b) {
-    const qb = facing(trailView(b)), B = eye.clone(), qa = facing(trailView(a)), A = eye.clone(), span = Math.hypot(B.x - A.x, B.z - A.z); let top = 0;
-    for (let i = 0; i <= 24; i++) { const x = lerp(A.x, B.x, i / 24), z = lerp(A.z, B.z, i / 24), g = ground(x, z); top = Math.max(top, g + 14 + 54 * smooth(74, 34, g)); }
-    const way = B.clone().sub(A).setY(0).normalize(); way.y = -0.16; return {a, b, A, B, qa, qb, qm: facing(way.normalize()), top, span};
+// Longer trips stay on the trail: walk on from here, the morning mist closes in, and it lifts as you walk into the next camp.
+// The stretch in between is skipped inside the mist. Rushing past every tree on it would flicker.
+let trip = null;
+const mistSheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat(`void main(){gl_Position=vec4(position.xy,0.,1.);}`, `void main(){gl_FragColor=vec4(uFog,smoothstep(.74,1.,uMist));}`, {transparent: true, depthTest: false, depthWrite: false}));
+mistSheet.frustumCulled = false; mistSheet.renderOrder = 999; mistSheet.visible = false; scene.add(mistSheet);
+const plan = (a, b) => ({a, b, t: 0, time: 9.5, there: false, last: a});
+const setMist = m => { if (!m) ahead = 1; U.uMist.value = m; mistSheet.visible = m > 0.74; };
+function hikeOn(t, k, seconds) {                              // k runs from 0 to 1 over the trip
+    const HALF = 0.49, far = 0.0024 * seconds * HALF;         // an easy walking pace
+    const p = k < HALF ? Math.min(1, t.a + far * Math.pow(k / HALF, 1.5)) : Math.max(0, t.b - far * Math.pow((1 - k) / (1 - HALF), 1.5));
+    if (k >= HALF && !t.there) { t.there = snap = true; t.last = p; }
+    P = goal = p; ahead = k < HALF ? smooth(0.1, 0, k) : smooth(0.58, 0.82, k);
+    setMist(0.72 * smooth(0.12, 0.37, k) * smooth(0.9, 0.62, k) + 0.28 * smooth(0.4, 0.47, k) * smooth(0.6, 0.51, k));   // the path at your feet stays in sight until just before the middle
+    const dir = trailView(p); stride(Math.abs(p - t.last)); t.last = p; return dir;
 }
-function soar(t, k) {                                         // k runs from 0 to 1 over the trip
-    const h = smooth(0.2, 0.8, k), up = smooth(0.05, 0.45, k) * smooth(0.95, 0.55, k); eye.lerpVectors(t.A, t.B, h); eye.y = lerp(eye.y, Math.max(t.top, eye.y), up);
-    // Mist hides the branches sliding by while climbing and coming down.
-    const q = t.qa.clone().slerp(t.qm, smooth(0.08, 0.5, k) * 0.85).slerp(t.qb, smooth(0.45, 0.95, k)); P = goal = lerp(t.a, t.b, h); U.uClear.value = 1 + 8 * smooth(0.02, 0.2, k) * smooth(0.98, 0.8, k); U.uMist.value = 0.9 * smooth(0, 0.13, k) * smooth(1, 0.87, k) * (1 - 0.18 * smooth(0.34, 0.5, k) * smooth(0.66, 0.5, k)); return V(0, 0, -1).applyQuaternion(q);
+function stride(moved) {                                      // the small rise and fall of walking, with a soft footstep twice a cycle
+    const was = Math.floor(gait / Math.PI); gait += Math.min(moved, 0.01) * 1800; if (Math.floor(gait / Math.PI) !== was) HikeSound.cue("step");
+    pace += ((moved > 1e-6 ? 1 : 0) - pace) * 0.08; if (!calm) eye.y += Math.sin(gait) * 0.02 * pace;
 }
-const tripTime = t => clamp(5.5 + t.span / 80, 6, 10);
-function walkTo(p) { if (flight || river.on || game) return; const far = Math.abs(p - P); yawT = pitchT = 0; walk = null; if (far < 0.002) { P = goal = p; return; } if (calm) { dissolve(() => { P = goal = p; yaw = pitch = 0; }); return; } if (trip) return; if (far > 0.032) { const now = frame.q.clone(), here = eye.clone(); trip = plan(P, p); trip.qa = now; trip.A = here; trip.t = 0; trip.time = tripTime(trip); return; } walk = {from: P, to: p, t: 0, time: clamp(far / 0.0031, 1.8, 10)}; }
+let pace = 0;
+function walkTo(p) { if (flight || river.on || game) return; const far = Math.abs(p - P); yawT = pitchT = 0; walk = null; if (far < 0.002) { P = goal = p; return; } if (calm) { dissolve(() => { P = goal = p; yaw = pitch = 0; }); return; } if (trip) return; if (far > 0.032) { trip = plan(P, p); return; } walk = {from: P, to: p, t: 0, time: clamp(far / 0.0031, 1.8, 10)}; }
 let snap = true;
 // A slow fade between two views, for leaving a boat or flight, jumping around in the tour, and reduced motion.
 const veil = $("veil"), veilInk = veil.getContext("2d"); let veilT = 0;
@@ -774,18 +781,18 @@ let tour = null;
 const tourPlaces = HikeTour.STOPS.map(s => s.id === "lake" ? 1 : MENU.find(m => m.id === s.id).P);
 HikeTour.STOPS.forEach((s, i) => { const b = document.createElement("button"); b.setAttribute("aria-label", s.title ? "Go to the lake" : `Go to ${title(s.id)}`); b.innerHTML = "<i></i>"; b.onclick = () => tourTo(i); $("tour-steps").append(b); s.el = b; });
 function startTour(sound) {
-    if (trip) { trip = null; U.uClear.value = 1; U.uMist.value = 0; } if (game) stopPlay(); if (flight) land(); if (river.on) ashore(); if (!$("journal").hidden) $("journal").hidden = true;
+    if (trip) { trip = null; setMist(0); } if (game) stopPlay(); if (flight) land(); if (river.on) ashore(); if (!$("journal").hidden) $("journal").hidden = true;
     body.classList.remove("intro"); body.classList.add("touring"); walk = null; current = null; $("camp").hidden = $("hint").hidden = $("toast").hidden = prof.hidden = true; toastT = hintT = 0;
     yaw = pitch = yawT = pitchT = 0; P = goal = 0; snap = true; tour = {t: 0, start: 0, trip: null, i: -1, paused: false, shown: -1}; $("tour").hidden = false; $("tour-words").className = ""; $("tour-pause").textContent = "Pause"; if (sound) setSound(true); $("tour-pause").focus({preventScroll: true});
 }
-function endTour(done) { if (!tour) return; tour = null; U.uClear.value = 1; U.uMist.value = 0; body.classList.remove("touring"); $("tour").hidden = true; prof.hidden = false; placeMenu(); goal = P; yawT = pitchT = 0; if (done) tell("Pick a star, or use the trail to visit any stop."); }
+function endTour(done) { if (!tour) return; tour = null; setMist(0); body.classList.remove("touring"); $("tour").hidden = true; prof.hidden = false; placeMenu(); goal = P; yawT = pitchT = 0; if (done) tell("Pick a star, or use the trail to visit any stop."); }
 function pauseTour(v = !tour.paused) { tour.paused = v; $("tour-pause").textContent = v ? "Play" : "Pause"; }
 function tourTo(i) { if (!tour) return; tour.t = HikeTour.STOPS[i].arrive; tour.i = -9; yawT = pitchT = 0; }
 function tourStep(dt) {
     if (!tour.paused && !busy() && $("journal").hidden) tour.t += dt; if (tour.t >= HikeTour.total) { endTour(true); return null; }
     const v = HikeTour.at(tour.t, tourPlaces, tour.start), s = HikeTour.STOPS[v.i];
     if (tour.i !== v.i) { const next = tour.i === v.i - 1; tour.i = v.i; if (calm || !next) { tour.t = Math.max(tour.t, s.arrive); dissolve(() => { P = goal = tourPlaces[v.i]; }); return HikeTour.at(tour.t, tourPlaces, tour.start); } tour.trip = plan(v.i ? tourPlaces[v.i - 1] + HikeTour.CREEP : tour.start, tourPlaces[v.i]); }
-    if (v.k < 1) { v.trip = tour.trip; if (!v.trip) v.k = 1; } if (v.k >= 1) { U.uClear.value = 1; U.uMist.value = 0; }
+    if (v.k < 1) { v.trip = tour.trip; if (!v.trip) v.k = 1; } if (v.k >= 1) { setMist(0); }
     if (tour.shown !== v.i && v.read) { tour.shown = v.i; $("tour-title").textContent = s.title || title(s.id); $("tour-line").textContent = s.line; $("tour-open").hidden = s.id === "lake"; $("tour-open").onclick = () => look(s.id); }
     $("tour-words").className = v.read && tour.shown === v.i ? "on" : "";
     HikeTour.STOPS.forEach((q, i) => { q.el.firstChild.style.transform = `scaleX(${clamp((tour.t - q.from) / q.stay)})`; i === v.i ? q.el.setAttribute("aria-current", "step") : q.el.removeAttribute("aria-current"); });
@@ -854,19 +861,20 @@ function frame(dt, draw = true) {
         const a = heli.rotation.y + 0.55 * Math.sin(k * 5), lift = smooth(0, 0.08, k); want.set(p.x - Math.sin(a) * 15, p.y + 4.2 + lift * 1.4, p.z - Math.cos(a) * 15); want.y = Math.max(want.y, ground(want.x, want.z) + 2.5);
         if (!flight.cam) flight.cam = eye.clone(); flight.cam.lerp(want, 1 - Math.exp(-dt * (1 + lift * 3))); eye.copy(flight.cam); dir = tmp.copy(p).setY(p.y + 2.4).sub(eye).normalize().clone(); if (flight.t >= 1) { land(); dir = trailView(P); }
     } else if (river.on) { dir = boatDir; const k = river.step(dt, t, eye, dir); ride = lerp(3, 16, k); const b = river.on; U.uBoat.value.set(b.x, b.z, b.h, clamp(Math.abs(b.v) / 3)); 
-    } else if (trip) { trip.t += dt / trip.time; dir = soar(trip, clamp(trip.t)); ride = 14; if (trip.t >= 1) { P = goal = trip.b; trip = null; U.uClear.value = 1; U.uMist.value = 0; }
-    } else if (leg && leg.k < 1 && !calm) { dir = soar(leg.trip, leg.k); ride = 14;
+    } else if (trip) { trip.t += dt / trip.time; dir = hikeOn(trip, clamp(trip.t), trip.time); if (trip.t >= 1) { P = goal = trip.b; trip = null; setMist(0); }
+    } else if (leg && leg.k < 1 && !calm) { dir = hikeOn(leg.trip, leg.k, HikeTour.STOPS[leg.i].walk);
     } else if (game) { game.t += dt; dir = gameView(); ride = 6;
-    } else { dir = trailView(P); gait += Math.min(Math.abs(P - before), 0.01) * 900; if (!calm) { const m = clamp(Math.abs(P - before) / Math.max(dt, 0.001) * 60); eye.y += Math.sin(gait) * 0.014 * m; } }
+    } else { dir = trailView(P); stride(Math.abs(P - before)); }
     camera.position.copy(eye);
     shift += ((innerWidth <= 820 ? 0 : leg ? (HikeTour.STOPS[leg.i].id === "lake" ? 0 : -0.12) : current && current !== "center" ? 0.12 : 0) - shift) * (snap ? 1 : 1 - Math.exp(-dt * 2.5));
     rise += ((game ? (innerWidth <= 820 ? 0.17 : 0.11) : 0) - rise) * (snap ? 1 : 1 - Math.exp(-dt * 2.5)); camera.setViewOffset(innerWidth, innerHeight, innerWidth * shift, innerHeight * rise, innerWidth, innerHeight);
     mLook.lookAt(eye, tmp.copy(eye).add(dir), V(0, 1, 0)); qWant.setFromRotationMatrix(mLook);
-    if (!frame.q) frame.q = qWant.clone(); if (snap) frame.q.copy(qWant); else if (ride || flight) frame.q.slerp(qWant, 1 - Math.exp(-dt * (ride || 5))); else frame.q.rotateTowards(qWant, Math.min(0.3 * dt, frame.q.angleTo(qWant) * (1 - Math.exp(-dt * 3.2)))); snap = false;   // never turns faster than about 17 degrees a second
+    if (!frame.q) frame.q = qWant.clone(); if (snap) frame.q.copy(qWant); else if (ride || flight) frame.q.slerp(qWant, 1 - Math.exp(-dt * (ride || 5))); else frame.q.rotateTowards(qWant, Math.min((leg ? 0.2 : 0.3) * dt, frame.q.angleTo(qWant) * (1 - Math.exp(-dt * 3.2)))); snap = false;   // never turns faster than about 17 degrees a second, or 11 on the tour
     camera.quaternion.copy(frame.q); if (Math.abs(yaw) + Math.abs(pitch) > 1e-4) { camera.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), yaw)); camera.rotateX(pitch); }
     lakeside.visible = Math.hypot(eye.x - LAKE.x, eye.z - LAKE.z) < 150;                        // skip small things too far away to see
     [...STOPS, summitCamp].forEach(c => { if (c.group) c.group.visible = c.pos.distanceTo(eye) < 130; });
-    setDay(day); rotor.fly(!!flight);
+    const going = trip || (leg && leg.k < 1 && leg.trip); if (going) day = lerp(dayAt(going.a), dayAt(going.b), smooth(0.2, 0.8, trip ? clamp(trip.t) : leg.k));   // the light changes slowly on the way
+    setDay(day); U.uFog.value.multiplyScalar(1 - 0.15 * U.uMist.value); rotor.fly(!!flight);
     U.uAir.value = flight ? 0.8 : 1;
     {   // how much is rushing past the eye, from walking or paddling; it brings on a light haze
         facingAhead = ride || flight ? 1 : lerp(1, 0.12, smooth(0.1, 0.5, frame.q.angleTo(qWant)));
@@ -875,7 +883,7 @@ function frame(dt, draw = true) {
     spin.forEach(f => f(t)); for (const id in games) if (games[id].group && (game ? game.id === id : games[id].group.parent.visible)) games[id].update(t, dt);
     if (veilT > 0) { veilT -= dt; veil.style.opacity = smooth(0, 1.5, veilT); if (veilT <= 0) veil.width = veil.height = 1; }
     let fire = 0; { let b = null, bd = 60; [...STOPS, summitCamp, {fire: lantern}].forEach(s => { const d = s.fire.distanceTo(eye); if (d < bd) { bd = d; b = s; } }); if (b) { const k = smooth(0.5, 0.85, day); fire = smooth(26, 5, bd); U.uLamp.value.set(b.fire.x, b.fire.y, b.fire.z, (0.18 + 1.0 * k) * (0.97 + 0.03 * Math.sin(t * 0.8)) * smooth(60, 40, bd)); } else U.uLamp.value.w = 0; }
-    const show = flight ? 0 : smooth(0.955, 0.995, P); lineMat.uniforms.on.value = show;
+    const show = flight || going ? 0 : smooth(0.955, 0.995, P); lineMat.uniforms.on.value = show;
     $("stars").classList.toggle("on", show > 0.9); if (show > 0.9) NODES.forEach(n => { tmp.copy(n.dir).multiplyScalar(2000).add(eye).project(camera); const x = (tmp.x + 1) / 2 * innerWidth, y = (1 - tmp.y) / 2 * innerHeight; n.el.style.transform = tmp.z < 1 ? `translate(${x}px,${y}px) translateY(-50%)` : "translate(-999px,0)"; });
     board(); drawProfile();
     { camera.updateMatrixWorld(); const s = wild.update(t, dt, eye, camera, !flight && !tour && !game && !trip && !body.classList.contains("intro") && !busy()); if (s && toastT < 4.5) spot(s); }

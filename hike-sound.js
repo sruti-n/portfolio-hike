@@ -55,6 +55,7 @@ const HikeSound = (() => {
     }
     // One-off sounds: animals, and the paddle going in
     const CUES = {
+        step: () => splash(0.045 + Math.random() * 0.02, 700 + Math.random() * 500, 0.11),
         paddle: () => splash(0.16, 650, 0.45),
         splash: () => splash(0.3, 1100, 0.6),
         heron: () => { const t = ctx.currentTime; for (let i = 0; i < 2; i++) wobble(tone(210, t + i * 0.45, 0.34, 0.05, 0.7, "sawtooth").gain, 48, 0.03); },
