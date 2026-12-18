@@ -9,7 +9,7 @@
   --linen-weave:none;
   --ink:#14241d;--sign:#4a3424;--cream:#f3e6c8;
 }
-html,body{height:100%;overflow:hidden;background:#c3cfcd}
+html,body{height:100%;overflow:hidden;background:#15211c}
 button,a{font:inherit;color:inherit}
 :focus-visible{outline:3px solid #e9b44c;outline-offset:4px}
 [hidden]{display:none!important}

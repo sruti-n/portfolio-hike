@@ -55,10 +55,10 @@ const fbm = (x, y) => noise(x, y) * 0.55 + noise(x * 2.1 + 7, y * 2.1) * 0.28 + 
 const U = {
     uSun: {value: V(0, 1, 0)}, uSunCol: {value: C(0)}, uAmb: {value: C(0)}, uFog: {value: C(0)}, uGlow: {value: C(0)},
     uZen: {value: C(0)}, uHor: {value: C(0)}, uDens: {value: 0.005}, uTime: {value: 0}, uNight: {value: 0},
-    uLamp: {value: new THREE.Vector4(0, 0, 0, 0)}, uAir: {value: 1}, uBoat: {value: new THREE.Vector4(0, 0, 0, 0)}, uAurora: {value: 0}, uClear: {value: 1}, uLights: {value: null},
+    uLamp: {value: new THREE.Vector4(0, 0, 0, 0)}, uAir: {value: 1}, uBoat: {value: new THREE.Vector4(0, 0, 0, 0)}, uClear: {value: 1},
 };
 const AIR = `
-uniform vec3 uSun,uSunCol,uAmb,uFog,uGlow,uZen,uHor; uniform float uDens,uTime,uNight,uAir,uAurora,uClear; uniform vec4 uLamp,uBoat;
+uniform vec3 uSun,uSunCol,uAmb,uFog,uGlow,uZen,uHor; uniform float uDens,uTime,uNight,uAir,uClear; uniform vec4 uLamp,uBoat;
 float h2(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
 float fb(vec2 p){return n2(p)*.55+n2(p*2.1+7.)*.28+n2(p*4.3+3.)*.17;}
@@ -84,7 +84,6 @@ const DAY = [
     [0.89, "#172046", "#8a5573", "#4d3f66", "#3f4364", "#414468", "#8c5570", 0.0034, -0.12],
     [1.00, "#060a1c", "#1c2947", "#2a3a5e", "#25304d", "#141f35", "#1c2a48", 0.0030, -0.30],
 ].map(r => [r[0], ...r.slice(1, 7).map(C), r[7], r[8]]);
-const AURORA_TINT = C("#2f7a68");
 function setDay(d) {
     let i = 0; while (i < DAY.length - 2 && d > DAY[i + 1][0]) i++;
     const a = DAY[i], b = DAY[i + 1], t = clamp((d - a[0]) / (b[0] - a[0]));
@@ -92,8 +91,7 @@ function setDay(d) {
     U.uDens.value = lerp(a[7], b[7], t);
     const el = lerp(a[8], b[8], t), az = lerp(1.15, -1.75, smooth(0, 0.8, d));   // east, round the south, setting in the west
     U.uSun.value.set(Math.sin(az), el, Math.cos(az) * 0.8).normalize();
-    U.uNight.value = smooth(0.84, 1, d); U.uAurora.value = smooth(0.955, 1, d);
-    U.uAmb.value.lerp(AURORA_TINT, 0.16 * U.uAurora.value);
+    U.uNight.value = smooth(0.84, 1, d);
     body.classList.toggle("dark", d > 0.79);
 }
 
@@ -442,28 +440,12 @@ function reflect() {
 }
 
 // ---------------------------------------------------------------- sky, ridges and the volcano
-// The northern lights are painted onto a small canvas of their own each frame, then laid over the sky.
-// That keeps them cheap enough to show twice: once above the lake and once in its reflection.
-const aurora = (() => {
-    const rt = new THREE.WebGLRenderTarget(small ? 640 : 1024, small ? 192 : 288), sc = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat(`varying vec2 vU;void main(){vU=uv;gl_Position=vec4(position.xy,0.,1.);}`, `
-        varying vec2 vU;void main(){float az=(vU.x*2.-1.)*1.92,el=vU.y*1.25;vec3 d=vec3(sin(az)*cos(el),sin(el),cos(az)*cos(el));vec3 c=vec3(0.);float j=h2(gl_FragCoord.xy*.37);
-        for(int i=0;i<34;i++){float k=(float(i)+j)/34.;vec2 q=d.xz*(1.+k*1.25)/(d.y+.30);q*=1.12;
-            vec2 w=q+vec2(n2(q*.62+vec2(uTime*.030,3.)),n2(q*.8+vec2(7.,-uTime*.024)))*1.7;float r=1.-abs(n2(w*vec2(.42,1.15)+vec2(uTime*.012,0.))*2.-1.);
-            float curtain=pow(r,10.)*smoothstep(.12,.55,n2(q*.5+vec2(-uTime*.02,11.)));float ray=.30+1.1*pow(n2(vec2(w.x*8.+w.y*2.5,w.y*1.4+uTime*.12)),1.6);
-            vec3 hue=mix(vec3(.16,1.,.50),vec3(.08,.72,.72),smoothstep(.08,.40,k));hue=mix(hue,vec3(.62,.26,.92),smoothstep(.34,.85,k));
-            c+=hue*curtain*ray*smoothstep(0.,.07,k)*exp(-k*2.0);}
-        c*=.26*smoothstep(1.,.80,abs(vU.x*2.-1.))*smoothstep(1.,.72,vU.y);gl_FragColor=vec4(c/(1.+c*.35),1.);}`, {depthTest: false, depthWrite: false}));
-    m.frustumCulled = false; sc.add(m); U.uLights.value = rt.texture;
-    return () => { if (U.uAurora.value <= 0) return; renderer.setRenderTarget(rt); renderer.render(sc, cam); renderer.setRenderTarget(null); };
-})();
 const sky = new THREE.Mesh(new THREE.SphereGeometry(3000, 40, 24), mat(`varying vec3 vD;void main(){vD=normalize(position);gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.);}`, `
-    uniform sampler2D uLights;varying vec3 vD;void main(){vec3 d=normalize(vD);float y=max(d.y,0.);vec3 c=mix(uHor,uZen,pow(smoothstep(0.,.62,y),.62));
+    varying vec3 vD;void main(){vec3 d=normalize(vD);float y=max(d.y,0.);vec3 c=mix(uHor,uZen,pow(smoothstep(0.,.62,y),.62));
     float s=max(dot(d,uSun),0.);c+=uSunCol*(pow(s,9.)*.28+pow(s,700.)*1.3)*(1.-uNight);
     vec2 p=d.xz/(y+.13);float k=fb(p*vec2(.8,1.5)+uTime*.004)*.7+fb(p*3.1-uTime*.006)*.3;float cl=smoothstep(.47,.74,k)*smoothstep(.02,.16,y)*(1.-uNight*.93);
     vec3 cc=mix(uHor*.92+uSunCol*.16,uGlow,pow(s,3.)*.7);c=mix(c,cc,cl*.72);
-    float mw=fb(vec2(dot(d,normalize(vec3(.5,.2,.8)))*5.,d.y*4.+d.x*3.));float band=exp(-pow(dot(d,normalize(vec3(.62,.55,-.56)))*4.2,2.));c+=vec3(.20,.22,.34)*band*smoothstep(.3,.8,mw)*uNight*(1.-uAurora*.7);
-    if(uAurora>0.&&d.y>.0){float a=atan(d.x*.0847+d.z*.9964,d.x*.9964-d.z*.0847)/1.92;if(abs(a)<1.)c+=texture2D(uLights,vec2(a*.5+.5,asin(d.y)/1.25)).rgb*uAurora*smoothstep(.0,.10,d.y);}
+    float mw=fb(vec2(dot(d,normalize(vec3(.5,.2,.8)))*5.,d.y*4.+d.x*3.));float band=exp(-pow(dot(d,normalize(vec3(.62,.55,-.56)))*4.2,2.));c+=vec3(.20,.22,.34)*band*smoothstep(.3,.8,mw)*uNight;
     gl_FragColor=vec4(mix(uFog,c,smoothstep(-.02,.07,d.y)),1.);}`, {side: THREE.BackSide, depthWrite: false}));
 sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
 
@@ -488,7 +470,7 @@ sky.renderOrder = -10; sky.frustumCulled = false; scene.add(sky);
         float top=.93*exp(-pow(r*2.15,1.12)*1.35);top=min(top,.83+.02*n2(vec2(x*60.,1.)));top+=(fb(vec2(x*16.,2.))-.5)*.10*smoothstep(0.,.3,r);if(y>top)discard;
         float rid=fb(vec2(x*20.+(y-.5)*x*14.,y*3.2));float lit=smoothstep(.35,.65,rid+x*(uSun.z>0.?.7:-.7)*.5);
         vec3 snow=mix(vec3(.50,.60,.74),vec3(1.,.985,.96),lit);vec3 rock=mix(vec3(.28,.33,.40),vec3(.42,.45,.48),lit);
-        float s=smoothstep(.30,.50,y+(rid-.5)*.42);vec3 c=mix(rock,snow,s)*(uAmb*1.0+uSunCol*(.16+.46*lit))*(1.+1.5*uNight)+vec3(.02,.17,.11)*uAurora*s*(.35+.65*lit);
+        float s=smoothstep(.30,.50,y+(rid-.5)*.42);vec3 c=mix(rock,snow,s)*(uAmb*1.0+uSunCol*(.16+.46*lit))*(1.+1.5*uNight);
         float h=.30+.70*smoothstep(.62,.12,y);gl_FragColor=vec4(mix(c,mix(uFog,uHor,.6),h*.8),smoothstep(.10,.34,y));}`, {transparent: true, depthWrite: false}));
     m.position.set(1750, 215, -420); m.lookAt(0, 215, -120); m.renderOrder = -9; m.frustumCulled = false; scene.add(m);
 }
@@ -792,7 +774,7 @@ function tourStep(dt) {
     if (tour.shown !== v.i && v.read) { tour.shown = v.i; $("tour-title").textContent = s.title || title(s.id); $("tour-line").textContent = s.line; $("tour-open").hidden = s.id === "lake"; $("tour-open").onclick = () => look(s.id); }
     $("tour-words").className = v.read && tour.shown === v.i ? "on" : "";
     HikeTour.STOPS.forEach((q, i) => { q.el.firstChild.style.transform = `scaleX(${clamp((tour.t - q.from) / (q.leave - q.from))})`; i === v.i ? q.el.setAttribute("aria-current", "step") : q.el.removeAttribute("aria-current"); });
-    if (calm) {                                               // reduced motion: fade between stops, no flying
+    {                                                         // slow fades between stops; flying past the trees flickered too much
         const cut = v.k < 1; canvas.style.opacity = cut ? Math.abs(v.k * 2 - 1) : ""; const there = !cut || v.k > 0.5; v.P = there ? tourPlaces[v.i] : v.i ? tourPlaces[v.i - 1] : 0; v.air = 0; if (there !== tour.there) { tour.there = there; snap = true; }
     }
     return v;
@@ -892,7 +874,7 @@ function frame(dt, draw = true) {
     if (toastT > 0 && (toastT -= dt) <= 0) $("toast").hidden = true;
     if (hintT > 0 && (hintT -= dt) <= 0) $("hint").hidden = true;
     if ((soundTick += dt) > 0.4) { soundTick = 0; const rd = onBridgeNow(eye) || river.on ? 0 : Math.abs(eye.z - riverZ(eye.x)); HikeSound.update({day, river: Math.max(smooth(90, 8, rd), 0.35 * smooth(1.9, 1.1, shore(eye.x, eye.z))), heli: flight ? 1 : nearPad() ? 0.06 : 0, fire}); }
-    if (draw) { aurora(); reflect(); renderer.render(scene, camera); }
+    if (draw) { reflect(); renderer.render(scene, camera); }
 }
 document.fonts.load('700 40px "National Park"').catch(() => {}).then(() => {
     [...STOPS, summitCamp].forEach(camp); launchSign(); tally(); resize(); frame(0.016);

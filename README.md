@@ -98,8 +98,6 @@ The route is at the top of `hike.js`. Each entry in `STOPS` sets where a campsit
 
 **One-minute tour:** share `hike.html#tour` to open straight into it. The line and timing for each stop are at the top of `hike-tour.js`.
 
-**Northern lights:** they appear over the lake once night falls. Look for `aurora` in `hike.js`.
-
 **Boats:** at the River stop, visitors can take a canoe or a kayak. Scroll or hold Paddle to move, and steer with the arrow keys. `BOATS` in `hike-river.js` sets each boat's speed and turning.
 
 **Wildlife:** `SPECIES` in `hike-wildlife.js` lists each animal with its place on the trail, its fact and how close you must be to spot it. The models are in `M`, below it.
