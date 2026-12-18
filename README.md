@@ -101,7 +101,7 @@ The route is at the top of `hike.js`. Each entry in `STOPS` sets where a campsit
 
 **Playable projects:** four campsites have something to try up close. Each lives in its own block in `hike-play.js`. The prints on the line use the first photo from each of the first four Photography sections in `content.js`.
 
-**Photosensitivity:** lights stay steady, long trips walk into mist and out of it at the next stop instead of rushing past trees, walking has a top speed, and bright flowers grow a few steps off the path. Keep new effects to three flashes a second at most, and avoid anything that blinks. Visitors who set their device to reduce motion get still scenes.
+**Movement and light:** visitors set their own pace. Scrolling has no speed limit, and the menu walks along the whole trail. Lights stay steady, so avoid anything that flashes or blinks. Moving fast between trees does make light and dark alternate quickly, so visitors who set their device to reduce motion get slow fades and still scenes instead.
 
 **Boats:** at the River stop, visitors can take a canoe or a kayak. Scroll or hold Paddle to move, and steer with the arrow keys. `BOATS` in `hike-river.js` sets each boat's speed and turning.
 

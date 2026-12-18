@@ -1,8 +1,8 @@
 // The canoe and kayak: the boats themselves, and how they handle on the river.
 const HikeRiver = (() => {
 const BOATS = {
-    canoe: {name: "canoe", top: 1.8, turn: 0.75, seat: [0, 0.98, -0.75]},
-    kayak: {name: "kayak", top: 2.3, turn: 1.0, seat: [0, 0.82, -0.45]},
+    canoe: {name: "canoe", top: 3.3, turn: 0.75, seat: [0, 0.98, -0.75]},
+    kayak: {name: "kayak", top: 4.4, turn: 1.0, seat: [0, 0.82, -0.45]},
 };
 const ENDS = 136;                 // how far up and down the river you can go
 
@@ -76,7 +76,7 @@ function build(kit) {
             b.x = clamp(b.x, -ENDS, ENDS); const o = b.z - riverZ(b.x), sd = Math.sign(o); let room = 7; while (room > 1.5 && ground(b.x, riverZ(b.x) + sd * (room + 1.3)) > WATER - 0.35) room -= 0.5; if (Math.abs(o) > room) b.z -= (o - sd * room) * (1 - Math.exp(-dt * 5));
             const g = riding[b.kind], bob = kit.calm ? 0 : 1; g.position.set(b.x, WATER - 0.03 + Math.sin(t * 1.3) * 0.022 * bob, b.z); g.rotation.set(Math.sin(t * 1.1) * 0.008 * bob, b.h, Math.sin(t * 0.9) * 0.014 * bob - b.w * 0.05, "YXZ");
             // the paddle stroke
-            const work = clamp(Math.abs(b.power) * 1.3 + Math.abs(b.w) * 0.5), before = b.phase; b.phase += dt * (1.7 + 1.1 * work) * (work > 0.08 ? 1 : 0) * (b.power < -0.05 ? -1 : 1); const s = Math.sin(b.phase), c = Math.cos(b.phase), p = g.userData.paddle;
+            const work = clamp(Math.abs(b.power) * 1.3 + Math.abs(b.w) * 0.5), before = b.phase; b.phase += dt * (2.2 + 2.4 * work) * (work > 0.08 ? 1 : 0) * (b.power < -0.05 ? -1 : 1); const s = Math.sin(b.phase), c = Math.cos(b.phase), p = g.userData.paddle;
             if (b.kind === "canoe") { p.position.set(-0.6, 0.42 + Math.max(0, -s) * 0.16 * work, 0.62 + c * 0.36 * work); p.rotation.set(-c * 0.6 * work - (1 - work) * 0.35, 0, -0.14); }
             else { p.position.set(0, 0.42 + 0.03 * Math.abs(s) * work, 0.6); p.rotation.set(0, -c * 0.36 * work, s * 0.36 * work + 0.05); }
             if (work > 0.2 && Math.floor(before / Math.PI) !== Math.floor(b.phase / Math.PI) && (b.kind === "kayak" || Math.floor(b.phase / Math.PI) % 2 === 0)) kit.cue("paddle");

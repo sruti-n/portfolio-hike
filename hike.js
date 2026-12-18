@@ -55,17 +55,17 @@ const fbm = (x, y) => noise(x, y) * 0.55 + noise(x * 2.1 + 7, y * 2.1) * 0.28 + 
 const U = {
     uSun: {value: V(0, 1, 0)}, uSunCol: {value: C(0)}, uAmb: {value: C(0)}, uFog: {value: C(0)}, uGlow: {value: C(0)},
     uZen: {value: C(0)}, uHor: {value: C(0)}, uDens: {value: 0.005}, uTime: {value: 0}, uNight: {value: 0},
-    uLamp: {value: new THREE.Vector4(0, 0, 0, 0)}, uAir: {value: 1}, uMist: {value: 0}, uRush: {value: 0}, uBoat: {value: new THREE.Vector4(0, 0, 0, 0)},
+    uLamp: {value: new THREE.Vector4(0, 0, 0, 0)}, uAir: {value: 1}, uMist: {value: 0}, uBoat: {value: new THREE.Vector4(0, 0, 0, 0)},
 };
 const AIR = `
-uniform vec3 uSun,uSunCol,uAmb,uFog,uGlow,uZen,uHor; uniform float uDens,uTime,uNight,uAir,uRush,uMist; uniform vec4 uLamp,uBoat;
+uniform vec3 uSun,uSunCol,uAmb,uFog,uGlow,uZen,uHor; uniform float uDens,uTime,uNight,uAir,uMist; uniform vec4 uLamp,uBoat;
 float h2(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
 float fb(vec2 p){return n2(p)*.55+n2(p*2.1+7.)*.28+n2(p*4.3+3.)*.17;}
 vec3 lampAt(vec3 w){vec3 d=w-uLamp.xyz;return vec3(1.,.52,.2)*uLamp.w/(1.+dot(d,d)*.07);}
 vec3 air(vec3 c,vec3 w){vec3 d=w-cameraPosition;float L=length(d);d/=L;
   float low=exp(-max(w.y-3.,0.)*.045);float f=(1.-exp(-L*uDens*(.4+1.2*low)))*uAir;
-  f=max(f,max(uRush*.42,1.-exp(-L*uMist*uMist*.45)));return mix(c,mix(uFog,uGlow,pow(max(dot(d,uSun),0.),5.)*.75),clamp(f,0.,1.));}
+  f=max(f,1.-exp(-L*uMist*uMist*.45));return mix(c,mix(uFog,uGlow,pow(max(dot(d,uSun),0.),5.)*.75),clamp(f,0.,1.));}
 `;
 const mat = (vertexShader, fragmentShader, extra = {}) => {
     const {uniforms = {}, ...rest} = extra;
@@ -665,7 +665,7 @@ function trailView(p) {
     const a = at(f + 0.016 * K), b = at(f + 0.03 * K); want.copy(a).lerp(b, 0.5); want.y += 1.9;
     { const k = smooth(1, 0.3, Math.abs(f - topF) / (0.028 * K)); if (k > 0) want.lerp(eye.clone().addScaledVector(V(-0.42, -0.11, 0.86), 14), k); }
     { const k = smooth(0.955, 0.995, f); if (k > 0) want.lerp(eye.clone().addScaledVector(V(1, -0.05, -0.085), 14), k); }
-    const dir = want.sub(eye).normalize(), gaze = (1 - 0.92 * U.uRush.value) * ahead;        // glance at things beside the trail, unless hurrying past
+    const dir = want.sub(eye).normalize(), gaze = ahead;        // glance at things beside the trail, unless the tour is walking on
     for (const s of STOPS) {
         const d = (f - s.f) / (0.026 * K), k = gaze * 0.78 * smooth(1, 0.25, Math.abs(d + 0.28));
         if (k > 0) { tmp.copy(s.pos).setY(s.pos.y + 1.5).sub(eye).normalize(); dir.lerp(tmp, k).normalize(); }
@@ -683,12 +683,10 @@ function launch(kind) { $("camp").hidden = true; current = null; walk = null; ri
 function ashore() { river.leave(); body.classList.remove("boating"); prof.hidden = false; $("skip").hidden = $("paddles").hidden = true; $("hint").hidden = true; P = goal = launchP; snap = true; yaw = pitch = yawT = pitchT = 0; U.uBoat.value.w = 0; }
 const coarse = matchMedia("(pointer: coarse)").matches; let hintT = 0;
 function tell(s) { $("hint").textContent = s; $("hint").hidden = false; hintT = 7; }
-// Longer trips stay on the trail: walk on from here, the morning mist closes in, and it lifts as you walk into the next camp.
-// The stretch in between is skipped inside the mist. Rushing past every tree on it would flicker.
-let trip = null;
+// The one-minute tour walks on from each stop, the mist closes in, and it lifts at the next camp. The stretch in between is skipped inside it.
 const mistSheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat(`void main(){gl_Position=vec4(position.xy,0.,1.);}`, `void main(){gl_FragColor=vec4(uFog,smoothstep(.74,1.,uMist));}`, {transparent: true, depthTest: false, depthWrite: false}));
 mistSheet.frustumCulled = false; mistSheet.renderOrder = 999; mistSheet.visible = false; scene.add(mistSheet);
-const plan = (a, b) => ({a, b, t: 0, time: 9.5, there: false, last: a});
+const plan = (a, b) => ({a, b, there: false, last: a});
 const setMist = m => { if (!m) ahead = 1; U.uMist.value = m; mistSheet.visible = m > 0.74; };
 function hikeOn(t, k, seconds) {                              // k runs from 0 to 1 over the trip
     const HALF = 0.49, far = 0.0024 * seconds * HALF;         // an easy walking pace
@@ -696,14 +694,15 @@ function hikeOn(t, k, seconds) {                              // k runs from 0 t
     if (k >= HALF && !t.there) { t.there = snap = true; t.last = p; }
     P = goal = p; ahead = k < HALF ? smooth(0.1, 0, k) : smooth(0.58, 0.82, k);
     setMist(0.72 * smooth(0.12, 0.37, k) * smooth(0.9, 0.62, k) + 0.28 * smooth(0.4, 0.47, k) * smooth(0.6, 0.51, k));   // the path at your feet stays in sight until just before the middle
-    const dir = trailView(p); stride(Math.abs(p - t.last)); t.last = p; return dir;
+    const dir = trailView(p); stride(Math.abs(p - t.last), 0.02 * smooth(0, 0.08, k) * smooth(1, 0.9, k)); t.last = p; return dir;
 }
-function stride(moved) {                                      // the small rise and fall of walking, with a soft footstep twice a cycle
-    const was = Math.floor(gait / Math.PI); gait += Math.min(moved, 0.01) * 1800; if (Math.floor(gait / Math.PI) !== was) HikeSound.cue("step");
-    pace += ((moved > 1e-6 ? 1 : 0) - pace) * 0.08; if (!calm) eye.y += Math.sin(gait) * 0.02 * pace;
+function stride(moved, sway = 0.02) {                         // the small rise and fall of walking, with a soft footstep when the sound is on
+    const was = Math.floor(gait / Math.PI); gait += Math.min(moved, 0.01) * (tour ? 1800 : 900); if (Math.floor(gait / Math.PI) !== was && clock - stepped > 0.3) { stepped = clock; HikeSound.cue("step"); }
+    if (!calm) eye.y += Math.sin(gait) * sway;
 }
-let pace = 0;
-function walkTo(p) { if (flight || river.on || game) return; const far = Math.abs(p - P); yawT = pitchT = 0; walk = null; if (far < 0.002) { P = goal = p; return; } if (calm) { dissolve(() => { P = goal = p; yaw = pitch = 0; }); return; } if (trip) return; if (far > 0.032) { trip = plan(P, p); return; } walk = {from: P, to: p, t: 0, time: clamp(far / 0.0031, 1.8, 10)}; }
+let stepped = 0;
+// The menu walks you along the whole trail to the stop, past everything in between.
+function walkTo(p) { if (flight || river.on || game) return; const far = Math.abs(p - P); yawT = pitchT = 0; walk = null; if (far < 0.002) { P = goal = p; return; } if (calm) { dissolve(() => { P = goal = p; yaw = pitch = 0; }); return; } walk = {from: P, to: p, t: 0, time: clamp(1.4 + far * 22, 1.8, 9)}; }
 let snap = true;
 // A slow fade between two views, for leaving a boat or flight, jumping around in the tour, and reduced motion.
 const veil = $("veil"), veilInk = veil.getContext("2d"); let veilT = 0;
@@ -713,7 +712,7 @@ function dissolve(change) {
 }
 function look(id) { opened = true; openOverlay(id); $("overlay-back").focus({preventScroll: true}); }
 const busy = () => overlay.classList.contains("open") || lightbox.classList.contains("open");
-function push(d) { if (body.classList.contains("intro") || flight || tour || game || trip || busy()) return; if (river.on) { river.paddle(d * 26); yawT *= 0.9; pitchT *= 0.9; return; } walk = null; goal = clamp(clamp(goal + d, P - 0.02, P + 0.02)); yawT *= 0.96; pitchT *= 0.96; $("hint").hidden = true; }
+function push(d) { if (body.classList.contains("intro") || flight || tour || game || busy()) return; if (river.on) { river.paddle(d * 26); yawT *= 0.9; pitchT *= 0.9; return; } walk = null; goal = clamp(goal + d); yawT *= 0.96; pitchT *= 0.96; $("hint").hidden = true; }
 addEventListener("wheel", e => push(clamp(e.deltaY * (e.deltaMode ? 24 : 1), -160, 160) * 0.00012), {passive: true});
 let drag = null;
 canvas.addEventListener("pointerdown", e => { drag = {x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, touch: e.pointerType === "touch"}; canvas.setPointerCapture(e.pointerId); if (game && game.g.down) { const p = onPuppet(e); drag.hold = !!p && game.g.down(p); } });
@@ -724,7 +723,7 @@ canvas.addEventListener("pointermove", e => {
 });
 const ray = new THREE.Raycaster();
 canvas.addEventListener("pointerup", e => {
-    const d = drag; drag = null; if (game && game.g.up) game.g.up(); if (!d || Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 6 || body.classList.contains("intro") || flight || tour || trip || river.on || (game && game.id !== "photography")) return;
+    const d = drag; drag = null; if (game && game.g.up) game.g.up(); if (!d || Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 6 || body.classList.contains("intro") || flight || tour || river.on || (game && game.id !== "photography")) return;
     ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera); ray.far = 40;
     const hit = ray.intersectObjects(clickable, false)[0]; if (!hit) return; if (hit.object.userData.print && (game || current === "photography")) { hit.object.userData.print.open(); return; } if (game) return; if (hit.object.userData.boat) { if (nearLaunch()) launch(hit.object.userData.boat); else walkTo(launchP); } else if (hit.object.userData.heli) { if (nearPad()) takeOff(); } else if (current === hit.object.userData.stop.id) look(current); else walkTo(MENU.find(m => m.id === hit.object.userData.stop.id).P);
 });
@@ -764,7 +763,7 @@ $("skip").onclick = () => dissolve(() => game ? stopPlay() : river.on ? ashore()
 // ---------------------------------------------------------------- playing with a project up close (the projects are in hike-play.js)
 let game = null; const gameEye = V(), gameAt = V();
 function startPlay(id) {
-    const g = games[id]; if (!g || flight || river.on || tour || trip) return; walk = null; current = null; $("camp").hidden = $("hint").hidden = $("toast").hidden = prof.hidden = true; toastT = hintT = 0; yawT = pitchT = 0; game = {id, g, t: 0, from: eye.clone()}; body.classList.add("playing");
+    const g = games[id]; if (!g || flight || river.on || tour) return; walk = null; current = null; $("camp").hidden = $("hint").hidden = $("toast").hidden = prof.hidden = true; toastT = hintT = 0; yawT = pitchT = 0; game = {id, g, t: 0, from: eye.clone()}; body.classList.add("playing");
     $("play-title").textContent = g.title; $("play-controls").textContent = ""; $("play").hidden = false; $("skip").textContent = "Back to the trail"; $("skip").hidden = false;
     g.controls($("play-controls"), s => { $("play-say").textContent = s; }, s => { $("play-stat").textContent = s; $("play-stat").hidden = !s; }); $("play-title").focus({preventScroll: true});
 }
@@ -781,7 +780,7 @@ let tour = null;
 const tourPlaces = HikeTour.STOPS.map(s => s.id === "lake" ? 1 : MENU.find(m => m.id === s.id).P);
 HikeTour.STOPS.forEach((s, i) => { const b = document.createElement("button"); b.setAttribute("aria-label", s.title ? "Go to the lake" : `Go to ${title(s.id)}`); b.innerHTML = "<i></i>"; b.onclick = () => tourTo(i); $("tour-steps").append(b); s.el = b; });
 function startTour(sound) {
-    if (trip) { trip = null; setMist(0); } if (game) stopPlay(); if (flight) land(); if (river.on) ashore(); if (!$("journal").hidden) $("journal").hidden = true;
+    if (game) stopPlay(); if (flight) land(); if (river.on) ashore(); if (!$("journal").hidden) $("journal").hidden = true;
     body.classList.remove("intro"); body.classList.add("touring"); walk = null; current = null; $("camp").hidden = $("hint").hidden = $("toast").hidden = prof.hidden = true; toastT = hintT = 0;
     yaw = pitch = yawT = pitchT = 0; P = goal = 0; snap = true; tour = {t: 0, start: 0, trip: null, i: -1, paused: false, shown: -1}; $("tour").hidden = false; $("tour-words").className = ""; $("tour-pause").textContent = "Pause"; if (sound) setSound(true); $("tour-pause").focus({preventScroll: true});
 }
@@ -802,7 +801,7 @@ $("tour-start").onclick = () => startTour(true); $("bar-tour").onclick = () => s
 
 // ---------------------------------------------------------------- campsite board and elevation profile
 function board() {
-    let id = null; if (!flight && !river.on && !tour && !game && !trip && !body.classList.contains("intro")) { for (const s of STOPS) if (P > s.P - 0.012 && P < s.P + 0.022) id = s.id; if (!id && nearPad()) id = "heli"; if (nearLaunch()) id = "river"; if (P > summitP - 0.012 && P < summitP + 0.016) id = "center"; }
+    let id = null; if (!flight && !river.on && !tour && !game && !body.classList.contains("intro")) { for (const s of STOPS) if (P > s.P - 0.012 && P < s.P + 0.022) id = s.id; if (!id && nearPad()) id = "heli"; if (nearLaunch()) id = "river"; if (P > summitP - 0.012 && P < summitP + 0.016) id = "center"; }
     if (id === current) return; current = id; if (id) $("hint").hidden = true; const c = $("camp"); c.hidden = !id; if (!id) return;
     const [h, p] = [c.querySelector("h2"), c.querySelector("p")], open = $("camp-open"), alt = $("camp-alt"); alt.hidden = $("camp-play").hidden = true;
     if (id === "river") { h.textContent = "River launch"; p.textContent = "Take a boat out and see who lives along the water. You'll come back to this spot."; open.textContent = "Take the canoe"; open.onclick = () => launch("canoe"); alt.hidden = false; alt.textContent = "Take the kayak"; alt.onclick = () => launch("kayak"); return; }
@@ -844,12 +843,12 @@ addEventListener("resize", resize);
 
 // ---------------------------------------------------------------- every frame
 let covered = 0, slow = 0.016, tuned = 2, quality = renderer.getPixelRatio();
-let last = 0, clock = 0, soundTick = 0, shift = 0, rise = 0, facingAhead = 1; const boatDir = V();
+let last = 0, clock = 0, soundTick = 0, shift = 0, rise = 0; const boatDir = V();
 function frame(dt, draw = true) {
     clock += dt; U.uTime.value = calm ? 3 : clock; const t = U.uTime.value;
     if (walk) { walk.t += dt / walk.time; const k = clamp(walk.t); P = goal = lerp(walk.from, walk.to, k * k * (3 - 2 * k)); if (k >= 1) walk = null; $("hint").hidden = $("hint").hidden || P > 0.03; }
     const leg = tour ? tourStep(dt) : null; if (leg) { P = goal = leg.P; if (!drag) { yawT *= Math.exp(-dt * 1.2); pitchT *= Math.exp(-dt * 1.2); } }
-    const before = P, snapped = snap; P += clamp((goal - P) * (1 - Math.exp(-dt * 5)), -0.0034 * dt * facingAhead, 0.0034 * dt * facingAhead);   // about 4 metres a second at most, so light and dark never flicker past
+    const before = P; P += (goal - P) * (1 - Math.exp(-dt * 5));                // scrolling sets the pace: as fast or as slow as you like
     if (Math.abs(goal - P) < 1e-5) P = goal;
     let day = dayAt(P);
     yaw += (yawT - yaw) * (1 - Math.exp(-dt * 9)); pitch += (pitchT - pitch) * (1 - Math.exp(-dt * 9));
@@ -861,32 +860,27 @@ function frame(dt, draw = true) {
         const a = heli.rotation.y + 0.55 * Math.sin(k * 5), lift = smooth(0, 0.08, k); want.set(p.x - Math.sin(a) * 15, p.y + 4.2 + lift * 1.4, p.z - Math.cos(a) * 15); want.y = Math.max(want.y, ground(want.x, want.z) + 2.5);
         if (!flight.cam) flight.cam = eye.clone(); flight.cam.lerp(want, 1 - Math.exp(-dt * (1 + lift * 3))); eye.copy(flight.cam); dir = tmp.copy(p).setY(p.y + 2.4).sub(eye).normalize().clone(); if (flight.t >= 1) { land(); dir = trailView(P); }
     } else if (river.on) { dir = boatDir; const k = river.step(dt, t, eye, dir); ride = lerp(3, 16, k); const b = river.on; U.uBoat.value.set(b.x, b.z, b.h, clamp(Math.abs(b.v) / 3)); 
-    } else if (trip) { trip.t += dt / trip.time; dir = hikeOn(trip, clamp(trip.t), trip.time); if (trip.t >= 1) { P = goal = trip.b; trip = null; setMist(0); }
     } else if (leg && leg.k < 1 && !calm) { dir = hikeOn(leg.trip, leg.k, HikeTour.STOPS[leg.i].walk);
     } else if (game) { game.t += dt; dir = gameView(); ride = 6;
-    } else { dir = trailView(P); stride(Math.abs(P - before)); }
+    } else { dir = trailView(P); { const moved = Math.abs(P - before); stride(moved, 0.045 * clamp(moved / Math.max(dt, 0.001) * 60)); } }
     camera.position.copy(eye);
     shift += ((innerWidth <= 820 ? 0 : leg ? (HikeTour.STOPS[leg.i].id === "lake" ? 0 : -0.12) : current && current !== "center" ? 0.12 : 0) - shift) * (snap ? 1 : 1 - Math.exp(-dt * 2.5));
     rise += ((game ? (innerWidth <= 820 ? 0.17 : 0.11) : 0) - rise) * (snap ? 1 : 1 - Math.exp(-dt * 2.5)); camera.setViewOffset(innerWidth, innerHeight, innerWidth * shift, innerHeight * rise, innerWidth, innerHeight);
     mLook.lookAt(eye, tmp.copy(eye).add(dir), V(0, 1, 0)); qWant.setFromRotationMatrix(mLook);
-    if (!frame.q) frame.q = qWant.clone(); if (snap) frame.q.copy(qWant); else if (ride || flight) frame.q.slerp(qWant, 1 - Math.exp(-dt * (ride || 5))); else frame.q.rotateTowards(qWant, Math.min((leg ? 0.2 : 0.3) * dt, frame.q.angleTo(qWant) * (1 - Math.exp(-dt * 3.2)))); snap = false;   // never turns faster than about 17 degrees a second, or 11 on the tour
+    if (!frame.q) frame.q = qWant.clone(); if (snap) frame.q.copy(qWant); else if (leg) frame.q.rotateTowards(qWant, Math.min(0.2 * dt, frame.q.angleTo(qWant) * (1 - Math.exp(-dt * 3.2)))); else frame.q.slerp(qWant, 1 - Math.exp(-dt * (ride || (flight ? 5 : 3.2)))); snap = false;
     camera.quaternion.copy(frame.q); if (Math.abs(yaw) + Math.abs(pitch) > 1e-4) { camera.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), yaw)); camera.rotateX(pitch); }
     lakeside.visible = Math.hypot(eye.x - LAKE.x, eye.z - LAKE.z) < 150;                        // skip small things too far away to see
     [...STOPS, summitCamp].forEach(c => { if (c.group) c.group.visible = c.pos.distanceTo(eye) < 130; });
-    const going = trip || (leg && leg.k < 1 && leg.trip); if (going) day = lerp(dayAt(going.a), dayAt(going.b), smooth(0.2, 0.8, trip ? clamp(trip.t) : leg.k));   // the light changes slowly on the way
+    const going = leg && leg.k < 1 && leg.trip; if (going) day = lerp(dayAt(going.a), dayAt(going.b), smooth(0.2, 0.8, leg.k));   // the light changes slowly on the way
     setDay(day); U.uFog.value.multiplyScalar(1 - 0.15 * U.uMist.value); rotor.fly(!!flight);
     U.uAir.value = flight ? 0.8 : 1;
-    {   // how much is rushing past the eye, from walking or paddling; it brings on a light haze
-        facingAhead = ride || flight ? 1 : lerp(1, 0.12, smooth(0.1, 0.5, frame.q.angleTo(qWant)));
-        const go = river.on ? 0.7 * clamp(Math.abs(river.on.v) / 1.8) : flight || game || tour || trip || snapped ? 0 : clamp(Math.abs(P - before) / Math.max(dt, 0.001) / 0.0046); const want = smooth(0.3, 0.95, go); U.uRush.value += (want - U.uRush.value) * (1 - Math.exp(-dt * (want > U.uRush.value ? 5 : 1.6)));
-    }
     spin.forEach(f => f(t)); for (const id in games) if (games[id].group && (game ? game.id === id : games[id].group.parent.visible)) games[id].update(t, dt);
     if (veilT > 0) { veilT -= dt; veil.style.opacity = smooth(0, 1.5, veilT); if (veilT <= 0) veil.width = veil.height = 1; }
     let fire = 0; { let b = null, bd = 60; [...STOPS, summitCamp, {fire: lantern}].forEach(s => { const d = s.fire.distanceTo(eye); if (d < bd) { bd = d; b = s; } }); if (b) { const k = smooth(0.5, 0.85, day); fire = smooth(26, 5, bd); U.uLamp.value.set(b.fire.x, b.fire.y, b.fire.z, (0.18 + 1.0 * k) * (0.97 + 0.03 * Math.sin(t * 0.8)) * smooth(60, 40, bd)); } else U.uLamp.value.w = 0; }
     const show = flight || going ? 0 : smooth(0.955, 0.995, P); lineMat.uniforms.on.value = show;
     $("stars").classList.toggle("on", show > 0.9); if (show > 0.9) NODES.forEach(n => { tmp.copy(n.dir).multiplyScalar(2000).add(eye).project(camera); const x = (tmp.x + 1) / 2 * innerWidth, y = (1 - tmp.y) / 2 * innerHeight; n.el.style.transform = tmp.z < 1 ? `translate(${x}px,${y}px) translateY(-50%)` : "translate(-999px,0)"; });
     board(); drawProfile();
-    { camera.updateMatrixWorld(); const s = wild.update(t, dt, eye, camera, !flight && !tour && !game && !trip && !body.classList.contains("intro") && !busy()); if (s && toastT < 4.5) spot(s); }
+    { camera.updateMatrixWorld(); const s = wild.update(t, dt, eye, camera, !flight && !tour && !game && !body.classList.contains("intro") && !busy()); if (s && toastT < 4.5) spot(s); }
     if (toastT > 0 && (toastT -= dt) <= 0) $("toast").hidden = true;
     if (hintT > 0 && (hintT -= dt) <= 0) $("hint").hidden = true;
     if ((soundTick += dt) > 0.4) { soundTick = 0; const rd = onBridgeNow(eye) || river.on ? 0 : Math.abs(eye.z - riverZ(eye.x)); HikeSound.update({day, river: Math.max(smooth(90, 8, rd), 0.35 * smooth(1.9, 1.1, shore(eye.x, eye.z))), heli: flight ? 1 : nearPad() ? 0.06 : 0, fire}); }
